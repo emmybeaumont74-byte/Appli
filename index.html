@@ -4668,14 +4668,14 @@ function gate(kind, extra){
   if (kind === "nokey") g.innerHTML = head + '<p>L\'appli n\'est pas encore reliée à Dropbox (clé de l\'appli Dropbox manquante).</p></div>';
   else if (kind === "loading") g.innerHTML = head + '<p class="ebc-wait">' + esc(extra || "Chargement de vos données…") + '</p></div>';
   else if (kind === "connect") {
-    const ios = navigator.standalone === true;
+    const codeMode = navigator.standalone === true || extra === "code";
     g.innerHTML = head + '<p>Vos données sont rangées dans <b>votre Dropbox</b>. Connectez-le une fois sur cet appareil.</p>' +
-      (ios ? '<button class="ebc-btn" id="ebc-open">1. Ouvrir Dropbox</button><p class="ebc-small">Autorisez l\'appli, puis copiez le code affiché par Dropbox.</p><input id="ebc-code" placeholder="2. Collez le code ici" autocomplete="off" autocapitalize="off"><button class="ebc-btn" id="ebc-ok">3. Valider</button>'
-           : '<button class="ebc-btn" id="ebc-go">Connecter mon Dropbox</button>') + '<p class="ebc-err" id="ebc-err"></p></div>';
-    if (ios) {
-      $("ebc-open").onclick = async () => { window.open(await authUrl(false), "_blank"); };
+      (codeMode ? '<button class="ebc-btn" id="ebc-open">1. Ouvrir Dropbox</button><p class="ebc-small">Autorisez l\'appli, copiez le code affiché par Dropbox, puis revenez sur cette page.</p><input id="ebc-code" placeholder="2. Collez le code ici" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="ebc-btn" id="ebc-ok">3. Valider</button>'
+           : '<button class="ebc-btn" id="ebc-go">Connecter mon Dropbox</button><button class="ebc-link" id="ebc-alt">Ça ne marche pas ? Se connecter avec un code</button>') + '<p class="ebc-err" id="ebc-err"></p></div>';
+    if (codeMode) {
+      $("ebc-open").onclick = async () => { const u = await authUrl(false); if (!window.open(u, "_blank")) location.href = u; };
       $("ebc-ok").onclick = async () => { const v = $("ebc-code").value; if (!v.trim()) return; try { await exchange(v, false); start(); } catch (e) { $("ebc-err").textContent = "Ce code n'a pas marché. Recommencez à l'étape 1."; } };
-    } else $("ebc-go").onclick = async () => { location.href = await authUrl(true); };
+    } else { $("ebc-go").onclick = async () => { location.href = await authUrl(true); }; $("ebc-alt").onclick = () => gate("connect", "code"); }
   }
   else if (kind === "excel") {
     g.innerHTML = head + '<p><b>Premier lancement.</b> Où est votre fichier Excel de compta dans Dropbox ?</p><button class="ebc-btn" id="ebc-find">Chercher mon fichier</button><div id="ebc-list"></div>' +
