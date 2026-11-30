@@ -2224,7 +2224,7 @@ function invData(h){
 const soinsOfH = (h) => added.filter(e => e.kind === "soin" && e.horse === h.name);
 function investPanel(h){
   const d = invData(h), o = h.owner || {};
-  const row = (x, del) => '<div class="dep"><div><b>'+esc(x.lib)+'</b><span>'+esc([frD(x.date), x.fac?'facture '+x.fac:'', x.auto?'repris automatiquement':''].filter(Boolean).join(" · "))+'</span></div>'+(x.atts||(x.att?[x.att]:[])).map(a => '<a class="clip" href="'+a.url+'" download="'+esc(a.name||"Facture")+'" title="Ouvrir la pièce">📎</a>').join("")+'<strong>'+euro(x.montant)+'</strong>'+(del && !x.auto?'<button data-ivdel="'+x.src+'|'+x.k+'" aria-label="Supprimer">×</button>':'')+'</div>';
+  const row = (x, del) => '<div class="dep"><div><b>'+esc(x.lib)+'</b><span>'+esc([frD(x.date), x.fac?'facture '+x.fac:'', x.auto?'repris automatiquement':''].filter(Boolean).join(" · "))+'</span></div>'+(x.atts||(x.att?[x.att]:[])).map(a => '<a class="clip" href="'+a.url+'" download="'+esc(a.name||"Facture")+'" title="Ouvrir la pièce">📎</a>').join("")+'<strong>'+euro(x.montant)+'</strong>'+(del && !x.auto?'<button class="iv-pj" data-ivpj="'+x.src+'|'+x.k+'" title="Factures">+📎</button><button data-ivdel="'+x.src+'|'+x.k+'" aria-label="Supprimer">×</button>':'')+'</div>';
   const list = (a) => a.length ? '<div class="deps">'+a.map(x => row(x, true)).join("")+'</div>' : '<p class="hv-empty" style="margin:0">Rien pour l\'instant.</p>';
   return '<div class="form-card"><div class="kvs"><div class="kv"><span>Investisseur</span><b>'+esc(o.nom||"À renseigner (bouton Modifier)")+'</b></div>' + (o.tel?'<div class="kv"><span>Téléphone</span><b><a class="sh-tel" href="tel:'+esc(o.tel.replace(/\s/g,""))+'">'+esc(o.tel)+'</a></b></div>':'') + '<div class="kv"><span>Partage</span><b>Frais remboursés à la revente, puis bénéfice à 50 / 50</b></div></div></div>' +
     '<button class="btn" id="iv-pdf">Relevé PDF pour '+esc(o.nom||"l'investisseur")+'</button>' +
@@ -2240,7 +2240,7 @@ function investPanel(h){
       '<div class="field"><label for="iv-lib">Libellé</label><input id="iv-lib" list="iv-libs" placeholder="Ex. assurance, maréchal, prime de concours…"><datalist id="iv-libs">'+INV_LIBS.map(x => '<option value="'+esc(x)+'">').join("")+'</datalist></div>' +
       '<div class="field-row"><div class="field"><label for="iv-date">Date</label><input id="iv-date" type="date" value="'+T+'"></div><div class="field"><label for="iv-mt">Montant (€)</label><input id="iv-mt" type="number" inputmode="decimal" step="0.01"></div></div>' +
       '<div class="field"><label for="iv-fac">N° de facture (facultatif)</label><input id="iv-fac" autocomplete="off"></div>' +
-      '<div class="field"><label for="iv-file">Facture (photo ou PDF)</label><input id="iv-file" type="file" accept="image/*,application/pdf"></div></div>' +
+      '<div class="field"><label for="iv-file">Factures (photos ou PDF, plusieurs possibles)</label><input id="iv-file" type="file" multiple></div></div>' +
       '<button class="btn" id="iv-add">Ajouter</button><p class="c-hint" style="margin:8px 0 0">Les dépenses « payées par moi » apparaissent aussi dans l\'onglet Finances. Les soins avec un coût et la pension mensuelle sont repris automatiquement.</p></div>';
 }
 function bindInvest(h){
@@ -2249,14 +2249,15 @@ function bindInvest(h){
   $("iv-add").onclick = () => {
     const t = (v.querySelector('.pick[data-name="ivt"] .chip.on') || {}).dataset.v || "moi", lib = $("iv-lib").value.trim(), m = +$("iv-mt").value;
     if (!lib || !(m > 0)) { P.toast("Indiquez un libellé et un montant"); return; }
-    const f = $("iv-file").files[0], x = {lib, date:$("iv-date").value || T, montant:m, fac:$("iv-fac").value.trim()};
-    if (f) x.att = {name:f.name, url:URL.createObjectURL(f), type:f.type};
+    const fs = [...$("iv-file").files], x = {lib, date:$("iv-date").value || T, montant:m, fac:$("iv-fac").value.trim()};
+    if (fs.length) { x.atts = fs.map(f => ({name:f.name, url:URL.createObjectURL(f), type:f.type, mime:f.type, file:f})); x.att = x.atts[0]; }
     h.inv = h.inv || {frais:[], recettes:[]};
     (t === "moi" ? h.depenses : t === "inv" ? h.inv.frais : h.inv.recettes).push(x);
     renderFiche(); P.toast("Ajouté au suivi investisseur");
   };
   v.querySelectorAll("[data-ivdel]").forEach(b => b.onclick = () => { const [src,k] = b.dataset.ivdel.split("|"); (src === "moi" ? h.depenses : src === "inv" ? h.inv.frais : h.inv.recettes).splice(+k,1); renderFiche(); });
   $("iv-pdf").onclick = () => investPdf(h);
+  v.querySelectorAll("[data-ivpj]").forEach(b => b.onclick = () => { const [src,k] = b.dataset.ivpj.split("|"); const arr = src === "moi" ? h.depenses : src === "inv" ? h.inv.frais : h.inv.recettes; if (arr[+k] && window.EBSO) window.EBSO.pieces(arr[+k], renderFiche); });
 }
 function investPdf(h){
   const d = invData(h), o = h.owner || {}, I = window.EBV.ISSUER, logo = (document.querySelector(".logo img") || {}).src || "";
@@ -4580,7 +4581,7 @@ css.textContent = `
 .so-add span{font-size:22px;line-height:1}
 .so-st{display:flex;gap:8px;flex-wrap:wrap}
 .so-box{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px}
-.tl-i.so-row{cursor:pointer}`;
+.tl-i.so-row{cursor:pointer}.iv-pj{font:inherit;font-size:12px;border:1px solid var(--line-strong);background:none;color:var(--gold-light);border-radius:999px;padding:3px 8px;cursor:pointer;white-space:nowrap}`;
 document.head.appendChild(css);
 
 function refresh(){
@@ -4651,7 +4652,23 @@ document.addEventListener("click", (ev) => {
 const mark = () => document.querySelectorAll(".tl-i").forEach(r => { if (r.querySelector("[data-open-id]")) r.classList.add("so-row"); });
 new MutationObserver(mark).observe(document.body, {childList:true, subtree:true});
 
-window.EBSO = {open};
+/* Factures d'une dépense (suivi investisseur, finances) : plusieurs pièces, ajout / retrait */
+function pieces(x, done){
+  const draft = (x.atts || (x.att ? [x.att] : [])).slice();
+  const render = () => {
+    P.openSheet('<div class="sh-kind">Factures</div><h3 class="sh-title">' + esc(x.lib || "Dépense") + '</h3>' +
+      '<div class="so-pj" id="pc-pj">' + draft.map((p, k) => '<div class="dk-th" data-pj="' + k + '">' + thumbOf(p) + '<button class="so-x" data-pjx="' + k + '" aria-label="Retirer">×</button></div>').join("") +
+      '<label class="so-add"><input type="file" multiple id="pc-f" hidden><span>+</span>Ajouter</label></div>' +
+      '<p class="sh-sub">Vous pouvez en sélectionner plusieurs d\'un coup.</p><button class="btn" id="pc-ok">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+    $("pc-f").onchange = (ev) => { [...ev.target.files].forEach(f => draft.push({name:f.name, mime:f.type, type:f.type, url:URL.createObjectURL(f), file:f})); render(); };
+    $("pc-pj").querySelectorAll("[data-pj]").forEach(d => d.onclick = (ev) => { if (ev.target.closest("[data-pjx]")) return; window.EBD.viewFiles(draft, +d.dataset.pj); });
+    $("pc-pj").querySelectorAll("[data-pjx]").forEach(b => b.onclick = () => { draft.splice(+b.dataset.pjx, 1); render(); });
+    $("pc-ok").onclick = () => { x.atts = draft; x.att = draft[0] || null; P.closeSheet(); done && done(); P.toast(draft.length ? draft.length + " facture" + (draft.length > 1 ? "s" : "") : "Factures retirées"); };
+  };
+  render();
+}
+
+window.EBSO = {open, pieces};
 })();
 
 </script>
