@@ -1938,6 +1938,7 @@ function refresh(h){ P.syncHorse(h); }
 
 /* ---------- Liste ---------- */
 function renderList(){
+  if (window.EBD) window.EBD.reset();
   $("hv-list").hidden = false; $("hv-fiche").hidden = true;
   const match = (h, s) => s === "actifs" ? !isArch(h) : s === "archives" ? isArch(h) : s === "À moi" || PROPS.includes(s) ? (!isArch(h) && h.prop === s) : (!isArch(h) && h.statut === s);
   const list = HORSES.filter(h => match(h, filt));
@@ -2028,10 +2029,10 @@ function renderFiche(){
   $("hf-back").onclick = () => { cur = null; renderList(); window.scrollTo(0,0); };
   $("hf-edit").onclick = editHorse;
   $("hf-statut").onclick = statutSheet;
-  $("hv-fiche").querySelectorAll("[data-ht]").forEach(b => b.onclick = () => { tab = b.dataset.ht; renderFiche(); });
+  $("hv-fiche").querySelectorAll("[data-ht]").forEach(b => b.onclick = () => { tab = b.dataset.ht; if (window.EBD) window.EBD.reset(); renderFiche(); });
   bindPanel(h);
 }
-function tabsOf(h){ const t = [["infos","Infos"],["travail","Travail"],["soins","Soins"],["finances","Finances"]]; if (h.statut === "À vendre" || h.vente || h.acheteurs.length) t.push(["vente","Vente"]); if (h.prop === "Investisseur") t.push(["invest","Investisseur"]); return t; }
+function tabsOf(h){ const t = [["infos","Infos"],["docs","Documents"],["travail","Travail"],["soins","Soins"],["finances","Finances"]]; if (h.statut === "À vendre" || h.vente || h.acheteurs.length) t.push(["vente","Vente"]); if (h.prop === "Investisseur") t.push(["invest","Investisseur"]); return t; }
 const isConfie = (h) => h.prop && h.prop !== "À moi";
 /* chronologie complète */
 function chrono(h){
@@ -2048,6 +2049,7 @@ function chrono(h){
 }
 let chronoAll = false;
 function panel(h){
+  if (tab === "docs") return window.EBD.panel(h);
   if (tab === "infos") {
     const row = (l,v) => '<div class="kv"><span>'+l+'</span><b>'+esc(v||"—")+'</b></div>';
     return '<div class="form-card"><div class="kvs">' + row("Date de naissance", h.naissance ? frD(h.naissance)+" ("+ageOf(h.naissance)+")" : "") + row("Sexe",h.sexe) + row("Race",h.race) + row("Robe",h.robe) +
@@ -2058,9 +2060,7 @@ function panel(h){
         (h.owner.commission?row("Commission vente",h.owner.commission+" %"):"")+(h.owner.tarif?row("Tarif mensuel",euro(h.owner.tarif)):"")+'</div></div>' : '') +
       '<div class="sub-label">Descriptif</div><div class="form-card"><textarea id="hf-desc" class="hf-text" placeholder="Caractère, niveau, points forts, ce qu\'il a déjà fait…">'+esc(h.desc)+'</textarea></div>' +
       '<div class="sub-label">Photos</div><div class="hf-gallery">' + h.photos.map((p,k) => '<div class="hg" style="background-image:url('+p+')"><button data-delph="'+k+'" aria-label="Retirer">×</button>'+(k===0?'<em>Principale</em>':'<button class="hg-main" data-mainph="'+k+'">Principale</button>')+'</div>').join("") +
-      '<label class="hg add"><input type="file" accept="image/*" multiple id="hf-files" hidden><span>+</span>Ajouter des photos</label></div>' +
-      '<div class="sub-label">Documents</div><div class="form-card">' + (h.docs.length ? '<div class="docs">'+h.docs.map((d,k) => '<div class="doc"><span class="doc-t">'+esc(d.type)+'</span><a href="'+d.url+'" download="'+esc(d.name)+'" target="_blank" rel="noopener">'+esc(d.name)+'</a><button data-ddoc="'+k+'" aria-label="Retirer">×</button></div>').join("")+'</div>' : '<p class="hv-empty" style="margin:0 0 10px">Livret, radios, visite d\'achat, vidéos…</p>') +
-        '<div class="field-row"><div class="field"><select id="hf-doct">'+DOC_TYPES.map(x=>'<option>'+esc(x)+'</option>').join("")+'</select></div><label class="chip doc-add"><input type="file" id="hf-docf" hidden>+ Joindre un fichier</label></div></div>' +
+      '<label class="hg add"><input type="file" accept="image/*" multiple id="hf-files" hidden><span>+</span>Ajouter des photos</label></div>' + 
       (window.EBS ? '<div class="sub-label">Vaccinations</div>' + window.EBS.vaccHTML(h) : '') +
       (() => { const c = chrono(h), shown = chronoAll ? c : c.slice(0,12);
         return '<div class="sub-label">Chronologie</div>' + (c.length ? '<div class="tl">' + shown.map(x => '<div class="tl-i'+(x.c?' '+x.c:'')+'"><span class="tl-d">'+frD(x.d)+'</span><div><b>'+esc(x.t)+'</b>'+(x.s?'<span>'+esc(x.s)+'</span>':'')+'</div></div>').join("") + '</div>' + (c.length > 12 ? '<button class="btn ghost" id="hf-chrono">'+(chronoAll?'Réduire':'Tout afficher ('+c.length+')')+'</button>' : '') : '<p class="hv-empty">Rien pour l\'instant.</p>'); })();
@@ -2286,6 +2286,7 @@ function investPdf(h){
   window.EBV.showDoc(html, "Suivi-investisseur-" + h.name.replace(/\s+/g,"-") + "-" + T, "Suivi investisseur " + h.name);
 }
 function bindPanel(h){
+  if (tab === "docs") { window.EBD.bind(h, renderFiche); return; }
   const v = $("hv-fiche");
   if (tab === "invest") bindInvest(h);
   if (tab === "vente") {
@@ -2306,7 +2307,7 @@ function bindPanel(h){
       renderFiche(); P.toast("Photo ajoutée");
     };
     v.querySelectorAll("[data-delph]").forEach(b => b.onclick = () => { h.photos.splice(+b.dataset.delph,1); renderFiche(); });
-    $("hf-docf").onchange = (ev) => { const f = ev.target.files[0]; if (!f) return; h.docs.push({type:$("hf-doct").value, name:f.name, url:URL.createObjectURL(f)}); renderFiche(); P.toast("Document ajouté"); };
+    if ($("hf-docf")) $("hf-docf").onchange = (ev) => { const f = ev.target.files[0]; if (!f) return; h.docs.push({type:$("hf-doct").value, name:f.name, url:URL.createObjectURL(f)}); renderFiche(); P.toast("Document ajouté"); };
     v.querySelectorAll("[data-ddoc]").forEach(b => b.onclick = () => { h.docs.splice(+b.dataset.ddoc,1); renderFiche(); });
     v.querySelectorAll("[data-mainph]").forEach(b => b.onclick = () => { const k=+b.dataset.mainph; h.photos.unshift(h.photos.splice(k,1)[0]); renderFiche(); });
     if ($("hf-chrono")) $("hf-chrono").onclick = () => { chronoAll = !chronoAll; renderFiche(); };
@@ -4342,6 +4343,207 @@ G.EB_readXlsx = readXlsx;
 
 </script>
 <script>
+/* ======== Documents du cheval : rubriques, vignettes, visionneuse dans l'appli ======== */
+(function(){
+const P = window.EBP, $ = (id) => document.getElementById(id), esc = P.esc;
+const BASE = ["Radios","Passeport et papiers","Visites vétérinaires","Comptes rendus","Analyses","Contrats","Photos et vidéos","Autre"];
+const OLD = {"Passeport / livret":"Passeport et papiers","Carte de propriété":"Passeport et papiers","Visite d'achat":"Visites vétérinaires","Contrat de dépôt-vente":"Contrats","Contrat de pension travail":"Contrats","Vidéo":"Photos et vidéos"};
+window.EB_DOCRUBS = window.EB_DOCRUBS || []; /* rubriques créées par Elo (enregistrées dans Dropbox) */
+const rubs = () => BASE.slice(0, -1).concat(window.EB_DOCRUBS.filter(r => !BASE.includes(r)), ["Autre"]);
+const rubOf = (d) => { const t = OLD[d.type] || d.type; return rubs().includes(t) ? t : "Autre"; };
+const kindOf = (d) => { const t = (d.file && d.file.type) || d.mime || "", n = (d.name || "").toLowerCase();
+  if (/^image\//.test(t) || /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/.test(n)) return "img";
+  if (/pdf/.test(t) || /\.pdf$/.test(n)) return "pdf";
+  if (/^video\//.test(t) || /\.(mov|mp4|m4v|webm)$/.test(n)) return "vid";
+  return "file"; };
+let open = null, H = null, rerender = null;
+
+/* ---------- Styles ---------- */
+const css = document.createElement("style");
+css.textContent = `
+.dk-bar{display:flex;align-items:center;gap:10px;margin:2px 0 12px}.dk-bar h3{font-family:var(--serif);font-weight:400;font-size:22px;flex:1;color:var(--page-ink)}
+.dk-add{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:999px;padding:10px 16px;background:var(--gold-grad);color:#1a1408;cursor:pointer}
+.dk-back{font:inherit;background:none;border:0;color:var(--page-muted);font-size:15px;cursor:pointer;padding:6px 0}
+.dk-rubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(min-width:620px){.dk-rubs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.dk-rub{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;cursor:pointer;color:var(--text);text-align:left;font:inherit;padding:0}
+.dk-cov{aspect-ratio:4/3;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:#0b0a08}
+.dk-cov.n1{grid-template-columns:1fr;grid-template-rows:1fr}.dk-cov.n2{grid-template-rows:1fr}.dk-cov.n3>:first-child{grid-row:1/3}
+.dk-cov>*{width:100%;height:100%;object-fit:cover;display:block;min-height:0}
+.dk-ph{display:flex!important;align-items:center;justify-content:center;background:#fffdf8;color:#a03030;font-weight:700;font-size:12px}
+.dk-ph.v{background:#2a2620;color:var(--gold-light);font-size:20px}.dk-ph.f{background:#2a2620;color:var(--muted)}
+.dk-empty{display:flex!important;align-items:center;justify-content:center;color:var(--muted);font-size:28px;grid-column:1/-1;grid-row:1/-1}
+.dk-lbl{padding:10px 12px 12px}.dk-lbl b{display:block;font-weight:600;font-size:15px}.dk-lbl small{color:var(--muted);font-size:12.5px}
+.dk-cnt{position:absolute;top:8px;right:8px;background:rgba(11,10,8,.8);color:var(--gold-light);border:1px solid var(--line-strong);border-radius:999px;font-size:12px;padding:3px 9px}
+.dk-rub.new{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;min-height:150px;background:none;border:1.5px dashed var(--line-strong);color:var(--page-muted)}.dk-rub.new span{font-size:28px;color:var(--gold)}
+.dk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}@media(min-width:620px){.dk-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.dk-th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#0b0a08;cursor:pointer;border:0;padding:0}
+.dk-th>img,.dk-th>video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.dk-th .dk-ph{position:absolute;inset:0;flex-direction:column;gap:4px}.dk-th .dk-ph i{font-style:normal;font-weight:400;color:var(--page-muted);font-size:10.5px;padding:0 6px;text-align:center;line-height:1.2;word-break:break-word}
+.dk-th .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:26px;text-shadow:0 1px 6px #000}
+.dk-none{color:var(--page-muted);margin:18px 0}
+.dk-v{position:fixed;inset:0;background:#000;z-index:60;display:flex;flex-direction:column;color:#fff}.dk-v[hidden]{display:none}
+.dk-top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.dk-top button,.dk-acts button{font:inherit;background:none;border:0;color:var(--gold-light);font-size:16px;cursor:pointer;padding:6px}
+.dk-stage{flex:1;position:relative;overflow:hidden;touch-action:none}
+.dk-track{display:flex;height:100%;transition:transform .25s ease}
+.dk-slide{flex:none;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.dk-slide img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;will-change:transform}
+.dk-slide video{max-width:100%;max-height:100%}
+.dk-slide iframe{width:100%;height:100%;border:0;background:#fff}
+.dk-slide .dk-other{text-align:center;color:#ddd}.dk-slide .dk-other a{color:var(--gold-light)}
+.dk-arrow{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;cursor:pointer;z-index:2}.dk-arrow.l{left:10px}.dk-arrow.r{right:10px}
+@media(hover:none){.dk-arrow{display:none}}
+.dk-strip{display:flex;gap:4px;overflow-x:auto;padding:8px 14px 0}
+.dk-strip>*{flex:none;width:44px;height:44px;object-fit:cover;border-radius:6px;opacity:.5;border:2px solid transparent;background:#fffdf8;cursor:pointer}
+.dk-strip .on{opacity:1;border-color:var(--gold)}
+.dk-bot{padding:8px 14px calc(12px + env(safe-area-inset-bottom));text-align:center}.dk-cap{font-size:14px;color:#ddd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-acts{display:flex;justify-content:center;gap:22px;margin-top:6px}`;
+document.head.appendChild(css);
+
+/* ---------- Panneau de la fiche ---------- */
+function thumb(d, cls){
+  const k = kindOf(d);
+  if (k === "img") return '<img src="' + d.url + '" alt="" loading="lazy"' + (cls ? ' class="' + cls + '"' : '') + '>';
+  if (k === "vid") return cls ? '<span class="dk-ph v ' + cls + '">▶</span>' : '<video src="' + d.url + '#t=0.5" muted playsinline preload="metadata"></video><span class="play">▶</span>';
+  if (k === "pdf") return '<span class="dk-ph' + (cls ? ' ' + cls : '') + '">PDF' + (cls ? '' : '<i>' + esc(d.name.replace(/\.pdf$/i, "")) + '</i>') + '</span>';
+  return '<span class="dk-ph f' + (cls ? ' ' + cls : '') + '">' + (cls ? '•' : 'Fichier<i>' + esc(d.name) + '</i>') + '</span>';
+}
+function panel(h){
+  const docs = h.docs.map((d, i) => ({d, i}));
+  if (open) {
+    const list = docs.filter(x => rubOf(x.d) === open);
+    return '<button class="dk-back" id="dk-back">‹ Documents</button><div class="dk-bar"><h3>' + esc(open) + '</h3><button class="dk-add" id="dk-add">+ Ajouter</button></div>' +
+      (list.length ? '<div class="dk-grid">' + list.map((x, n) => '<button class="dk-th" data-dkf="' + n + '">' + thumb(x.d) + '</button>').join("") + '</div>' : '<p class="dk-none">Aucun fichier pour l\'instant. Touchez « + Ajouter ».</p>');
+  }
+  return '<div class="dk-bar"><h3>Documents</h3><button class="dk-add" id="dk-add">+ Ajouter</button></div><div class="dk-rubs">' +
+    rubs().map(r => { const fs = docs.filter(x => rubOf(x.d) === r).map(x => x.d), n = fs.length;
+      if (!n && r === "Autre") return "";
+      const cov = n ? '<div class="dk-cov n' + Math.min(n, 4) + '">' + fs.slice(0, 4).map(d => kindOf(d) === "vid" ? '<span class="dk-ph v">▶</span>' : thumb(d, "c")).join("") + '</div>' : '<div class="dk-cov"><span class="dk-empty">+</span></div>';
+      return '<button class="dk-rub" data-dkr="' + esc(r) + '">' + cov + (n ? '<span class="dk-cnt">' + n + '</span>' : '') + '<div class="dk-lbl"><b>' + esc(r) + '</b><small>' + (n ? n + ' fichier' + (n > 1 ? 's' : '') : 'Vide') + '</small></div></button>';
+    }).join("") + '<button class="dk-rub new" id="dk-new"><span>+</span>Nouvelle rubrique</button></div>';
+}
+function bind(h, render){
+  H = h; rerender = render;
+  const v = $("hv-fiche");
+  v.querySelectorAll("[data-dkr]").forEach(b => b.onclick = () => { open = b.dataset.dkr; render(); window.scrollTo(0, 0); });
+  if ($("dk-back")) $("dk-back").onclick = () => { open = null; render(); };
+  $("dk-add").onclick = () => addSheet(h, open);
+  if ($("dk-new")) $("dk-new").onclick = () => newRub(() => render());
+  v.querySelectorAll("[data-dkf]").forEach(b => b.onclick = () => view(h, +b.dataset.dkf));
+}
+function reset(){ open = null; }
+
+/* ---------- Ajout de plusieurs fichiers ---------- */
+function addSheet(h, rub){
+  let sel = rub || null;
+  P.openSheet('<div class="sh-kind">' + esc(h.name) + '</div><h3 class="sh-title">Ajouter des fichiers</h3><p class="sh-sub">Rubrique</p><div class="pick" id="dk-pick">' +
+    rubs().map(r => '<button type="button" class="chip' + (r === sel ? ' on' : '') + '" data-v="' + esc(r) + '">' + esc(r) + '</button>').join("") + '</div>' +
+    '<label class="btn" id="dk-choose" style="margin-top:16px"><input type="file" multiple id="dk-files" hidden>Choisir les photos / fichiers</label>' +
+    '<p class="sh-sub">Vous pouvez en sélectionner plusieurs d\'un coup (photos, PDF, vidéos).</p><button class="btn ghost" data-close>Annuler</button>');
+  $("dk-pick").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { sel = b.dataset.v; $("dk-pick").querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); });
+  $("dk-choose").onclick = (e) => { if (!sel) { e.preventDefault(); P.toast("Choisissez d'abord la rubrique"); } };
+  $("dk-files").onchange = (ev) => {
+    const fs = [...ev.target.files]; if (!fs.length) return;
+    fs.forEach(f => h.docs.push({type:sel, name:f.name, mime:f.type, url:URL.createObjectURL(f), file:f, date:P.todayISO()}));
+    P.closeSheet(); open = sel; rerender && rerender(); P.toast(fs.length + " fichier" + (fs.length > 1 ? "s ajoutés" : " ajouté"));
+  };
+}
+function newRub(done){
+  P.openSheet('<div class="sh-kind">Documents</div><h3 class="sh-title">Nouvelle rubrique</h3><div class="field"><label for="dk-rn">Nom</label><input id="dk-rn" placeholder="Ex. Échographies, Assurance…"></div><button class="btn" id="dk-rok">Créer</button><button class="btn ghost" data-close>Annuler</button>');
+  $("dk-rok").onclick = () => { const v = $("dk-rn").value.trim(); if (!v) return; if (!rubs().includes(v)) window.EB_DOCRUBS.push(v); P.closeSheet(); done && done(); P.toast("Rubrique créée"); };
+}
+
+/* ---------- Visionneuse ---------- */
+let vEl = null, list = [], vi = 0, Z = {s:1, x:0, y:0};
+function ensure(){
+  if (vEl) return;
+  vEl = document.createElement("div"); vEl.className = "dk-v"; vEl.hidden = true;
+  vEl.innerHTML = '<div class="dk-top"><button id="dkv-x">Fermer</button><span id="dkv-n"></span><button id="dkv-sh">Partager</button></div>' +
+    '<div class="dk-stage" id="dkv-st"><div class="dk-track" id="dkv-tr"></div><button class="dk-arrow l" id="dkv-p">‹</button><button class="dk-arrow r" id="dkv-nx">›</button></div>' +
+    '<div class="dk-strip" id="dkv-strip"></div><div class="dk-bot"><div class="dk-cap" id="dkv-cap"></div><div class="dk-acts"><button id="dkv-mv">Déplacer</button><button id="dkv-rn">Renommer</button><button id="dkv-rm">Supprimer</button></div></div>';
+  document.body.appendChild(vEl);
+  $("dkv-x").onclick = close; $("dkv-p").onclick = () => go(vi - 1); $("dkv-nx").onclick = () => go(vi + 1);
+  $("dkv-sh").onclick = share; $("dkv-mv").onclick = move; $("dkv-rn").onclick = rename; $("dkv-rm").onclick = remove;
+  document.addEventListener("keydown", e => { if (vEl.hidden) return; if (e.key === "ArrowRight") go(vi + 1); if (e.key === "ArrowLeft") go(vi - 1); if (e.key === "Escape") close(); });
+  /* zoom : pincer à deux doigts, double-toucher, glisser quand zoomé ; sinon glisser = photo suivante */
+  const st = $("dkv-st"); let x0 = null, pinch = null, pan = null, lastTap = 0;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  st.addEventListener("touchstart", e => {
+    if (kindOf(list[vi]) !== "img") { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; return; }
+    if (e.touches.length === 2) { pinch = {d:dist(e.touches), s:Z.s}; x0 = null; return; }
+    const t = e.touches[0];
+    if (Date.now() - lastTap < 280) { Z = Z.s > 1 ? {s:1, x:0, y:0} : {s:2.5, x:0, y:0}; applyZ(); lastTap = 0; x0 = null; return; }
+    lastTap = Date.now();
+    if (Z.s > 1) pan = {x:t.clientX - Z.x, y:t.clientY - Z.y}; else x0 = t.clientX;
+  }, {passive:true});
+  st.addEventListener("touchmove", e => {
+    if (pinch && e.touches.length === 2) { Z.s = Math.min(6, Math.max(1, pinch.s * dist(e.touches) / pinch.d)); if (Z.s === 1) Z.x = Z.y = 0; applyZ(); }
+    else if (pan && e.touches.length === 1) { Z.x = e.touches[0].clientX - pan.x; Z.y = e.touches[0].clientY - pan.y; applyZ(); }
+  }, {passive:true});
+  st.addEventListener("touchend", e => {
+    if (!e.touches.length) { pinch = null; pan = null; }
+    if (x0 == null || Z.s > 1) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(vi + (dx < 0 ? 1 : -1)); x0 = null;
+  });
+  st.addEventListener("wheel", e => { if (!e.ctrlKey || kindOf(list[vi]) !== "img") return; e.preventDefault(); Z.s = Math.min(6, Math.max(1, Z.s * (e.deltaY < 0 ? 1.1 : 0.9))); if (Z.s === 1) Z.x = Z.y = 0; applyZ(); }, {passive:false});
+  st.addEventListener("dblclick", () => { if (kindOf(list[vi]) !== "img") return; Z = Z.s > 1 ? {s:1, x:0, y:0} : {s:2.5, x:0, y:0}; applyZ(); });
+}
+const curImg = () => { const s = document.querySelectorAll("#dkv-tr .dk-slide")[vi]; return s ? s.querySelector("img") : null; };
+const applyZ = () => { const im = curImg(); if (im) im.style.transform = "translate(" + Z.x + "px," + Z.y + "px) scale(" + Z.s + ")"; };
+function slide(d){
+  const k = kindOf(d);
+  if (k === "img") return '<img src="' + d.url + '" alt="">';
+  if (k === "vid") return '<video src="' + d.url + '" controls playsinline></video>';
+  if (k === "pdf") return '<iframe src="' + d.url + '#view=FitH" title="' + esc(d.name) + '"></iframe>';
+  return '<div class="dk-other"><p>' + esc(d.name) + '</p><p><a href="' + d.url + '" download="' + esc(d.name) + '">Télécharger le fichier</a></p></div>';
+}
+function view(h, i){
+  ensure(); H = h; list = h.docs.filter(d => rubOf(d) === open);
+  if (!list.length) return close();
+  $("dkv-tr").innerHTML = list.map(d => '<div class="dk-slide">' + slide(d) + '</div>').join("");
+  $("dkv-strip").innerHTML = list.map((d, k) => { const t = kindOf(d); return t === "img" ? '<img data-dks="' + k + '" src="' + d.url + '" alt="">' : '<span data-dks="' + k + '" class="dk-ph' + (t === "vid" ? ' v' : t === "pdf" ? '' : ' f') + '">' + (t === "vid" ? '▶' : t === "pdf" ? 'PDF' : '•') + '</span>'; }).join("");
+  $("dkv-strip").querySelectorAll("[data-dks]").forEach(s => s.onclick = () => go(+s.dataset.dks));
+  vEl.hidden = false; document.body.style.overflow = "hidden"; go(i);
+}
+function go(i){
+  document.querySelectorAll("#dkv-tr video").forEach(v => v.pause());
+  document.querySelectorAll("#dkv-tr img").forEach(im => im.style.transform = ""); Z = {s:1, x:0, y:0};
+  vi = Math.max(0, Math.min(list.length - 1, i));
+  $("dkv-tr").style.transform = "translateX(" + (-100 * vi) + "%)";
+  $("dkv-n").textContent = (vi + 1) + " / " + list.length; $("dkv-cap").textContent = list[vi].name;
+  $("dkv-strip").querySelectorAll("[data-dks]").forEach(s => s.classList.toggle("on", +s.dataset.dks === vi));
+  const on = $("dkv-strip").querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({inline:"center", block:"nearest"});
+}
+function close(){ if (!vEl) return; document.querySelectorAll("#dkv-tr video").forEach(v => v.pause()); vEl.hidden = true; document.body.style.overflow = ""; $("dkv-tr").innerHTML = ""; rerender && rerender(); }
+async function share(){
+  const d = list[vi]; let f = d.file;
+  try { if (!f) { const b = await (await fetch(d.url)).blob(); f = new File([b], d.name, {type:b.type}); } } catch (e) {}
+  try { if (f && navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title:d.name}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = d.url; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+}
+/* les petites feuilles d'action s'affichent au-dessus de la visionneuse */
+function vSheet(html){ vEl.style.zIndex = "20"; P.openSheet(html); const s = $("sheet"), obs = new MutationObserver(() => { if (s.hidden) { vEl.style.zIndex = ""; obs.disconnect(); } }); obs.observe(s, {attributes:true, attributeFilter:["hidden"]}); }
+function move(){
+  const d = list[vi];
+  vSheet('<div class="sh-kind">Déplacer</div><h3 class="sh-title">' + esc(d.name) + '</h3><div class="pick">' + rubs().map(r => '<button type="button" class="chip' + (r === rubOf(d) ? ' on' : '') + '" data-mv="' + esc(r) + '">' + esc(r) + '</button>').join("") + '</div><button class="btn ghost" data-close>Annuler</button>');
+  document.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { d.type = b.dataset.mv; P.closeSheet(); P.toast("Déplacé dans « " + d.type + " »"); refreshList(); });
+}
+function rename(){
+  const d = list[vi], dot = d.name.lastIndexOf("."), ext = dot > 0 ? d.name.slice(dot) : "", base = dot > 0 ? d.name.slice(0, dot) : d.name;
+  vSheet('<div class="sh-kind">Renommer</div><div class="field"><label for="dk-nn">Nom</label><input id="dk-nn" value="' + esc(base) + '"></div><button class="btn" id="dk-nok">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+  $("dk-nok").onclick = () => { const v = $("dk-nn").value.trim(); if (!v) return; d.name = v + ext; P.closeSheet(); $("dkv-cap").textContent = d.name; };
+}
+function remove(){
+  const d = list[vi];
+  vSheet('<div class="sh-kind">Supprimer</div><h3 class="sh-title">Supprimer « ' + esc(d.name) + ' » ?</h3><p class="sh-sub">Le fichier est retiré de la fiche. Une copie reste dans les sauvegardes Dropbox.</p><button class="btn" id="dk-dok">Supprimer</button><button class="btn ghost" data-close>Annuler</button>');
+  $("dk-dok").onclick = () => { const k = H.docs.indexOf(d); if (k >= 0) H.docs.splice(k, 1); P.closeSheet(); P.toast("Fichier supprimé"); refreshList(); };
+}
+function refreshList(){ const keep = vi; const n = H.docs.filter(d => rubOf(d) === open).length; if (!n) { close(); return; } view(H, Math.min(keep, n - 1)); }
+
+window.EBD = {panel, bind, reset, rubs, BASE};
+})();
+
+</script>
+<script>
 /* ======== EB Valorisation : enregistrement dans le Dropbox d'Elo ========
    - Le programme ne contient AUCUNE donnée : tout est lu dans le Dropbox au lancement.
    - Données : /EB Valorisation/donnees.json ; photos et pièces : /EB Valorisation/Pieces/
@@ -4472,7 +4674,7 @@ async function pack(x){
 async function pieceBlob(path){
   const c = await iget("pieces", path); if (c && c.blob) return c.blob;
   try { const r = await download(path), ext = (path.split(".").pop() || "").toLowerCase();
-    const type = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", pdf:"application/pdf", heic:"image/heic", webp:"image/webp", gif:"image/gif"}[ext] || r.blob.type || "application/octet-stream";
+    const type = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", pdf:"application/pdf", heic:"image/heic", webp:"image/webp", gif:"image/gif", mov:"video/quicktime", mp4:"video/mp4", m4v:"video/mp4", webm:"video/webm"}[ext] || r.blob.type || "application/octet-stream";
     const blob = new Blob([r.blob], {type}); await iset("pieces", path, {blob, up:true}); return blob; } catch (e) { return null; }
 }
 async function unpack(x){
@@ -4507,7 +4709,7 @@ async function snapshot(){
     horses:await pack(p.HORSES), added:await pack(p.added), contacts:await pack(p.CONTACTS), riders:await pack(p.RIDERS), buyers:await pack(p.BUYERS), lieux:await pack(p.LIEUX),
     invoices:await pack(v.INVOICES), used:[...v.USED],
     compta:{styles:c.STY, sheets:await pack(c.SHEETS.map(s => ({name:s.name, cols:s.cols, rowsH:s.rowsH, merges:s.merges, filter:s.filter, freeze:s.freeze, cells:s.cells, att:s.att})))},
-    settings:{issuer:issuer(), excel:SET.excel, excelRev:SET.excelRev, excelPieces:SET.excelPieces, icsLink:SET.icsLink}};
+    settings:{issuer:issuer(), docRubs:window.EB_DOCRUBS || [], excel:SET.excel, excelRev:SET.excelRev, excelPieces:SET.excelPieces, icsLink:SET.icsLink}};
 }
 const fill = (arr, items) => { arr.length = 0; (items || []).forEach(x => arr.push(x)); };
 async function apply(d){
@@ -4519,6 +4721,7 @@ async function apply(d){
   fill(c.STY, (d.compta && d.compta.styles) || []); fill(c.SHEETS, sheets.map(s => Object.assign({att:{}}, s))); c.recalc();
   const s = d.settings || {};
   Object.keys(issuer()).forEach(k => delete window.EB_ISSUER[k]); Object.assign(window.EB_ISSUER, {nom:"", adresse:[], tel:"", email:"", pied1:"", pied2:""}, s.issuer || {});
+  window.EB_DOCRUBS = window.EB_DOCRUBS || []; window.EB_DOCRUBS.length = 0; (s.docRubs || []).forEach(r => window.EB_DOCRUBS.push(r));
   SET.excel = s.excel || ""; SET.excelRev = s.excelRev || ""; SET.excelPieces = s.excelPieces || {}; SET.icsLink = s.icsLink || "";
   p.bumpId(Math.max(0, ...p.added.map(e => +e.id || 0).filter(n => n < 1e12)) + 1);
   p.HORSES.forEach(h => p.syncHorse(h));
