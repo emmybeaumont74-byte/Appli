@@ -2023,7 +2023,7 @@ function addHorse(){
 
 /* ---------- Fiche ---------- */
 function openFiche(i){ cur = HORSES[i]; tab = "infos"; renderFiche(); window.scrollTo(0,0); }
-function soinsOf(h){ return added.filter(e => e.kind === "soin" && e.horse === h.name); }
+function soinsOf(h){ if (window.EBSO) window.EBSO.norm(); return added.filter(e => e.kind === "soin" && e.horse === h.name); }
 function renderFiche(){
   const h = cur; if (!h) return;
   if (!tabsOf(h).some(t => t[0] === tab)) tab = "infos";
@@ -2231,7 +2231,7 @@ function invData(h){
   return {investisseur:by(investisseur), moi:by(moi), recettes:by(recettes), vendu, prix, tInv, tMoi, tRec, benef, part, pourInv:tInv + part, pourMoi:tMoi + part};
 }
 const clipsOf = (x) => { const a = x.atts || (x.att ? [x.att] : []); return a.length ? '<p class="clips">' + a.map(f => '<a class="clip" href="' + f.url + '" download="' + esc(f.name || "Facture") + '" title="Ouvrir la pièce">📎</a>').join("") + (a.length > 1 ? '<small>' + a.length + ' factures</small>' : "") + '</p>' : ""; };
-const soinsOfH = (h) => added.filter(e => e.kind === "soin" && e.horse === h.name);
+const soinsOfH = (h) => (window.EBSO && window.EBSO.norm(), added).filter(e => e.kind === "soin" && e.horse === h.name);
 function investPanel(h){
   const d = invData(h), o = h.owner || {};
   const row = (x, del) => '<div class="dep"><div><b>'+esc(x.lib)+'</b><span>'+esc([frD(x.date), x.fac?'facture '+x.fac:'', x.auto?'repris automatiquement':''].filter(Boolean).join(" · "))+'</span></div>'+clipsOf(x)+'<strong>'+euro(x.montant)+'</strong>'+(del && !x.auto?'<button class="iv-pj" data-ivpj="'+x.src+'|'+x.k+'" title="Factures">+📎</button><button data-ivdel="'+x.src+'|'+x.k+'" aria-label="Supprimer">×</button>':'')+'</div>';
@@ -2455,14 +2455,15 @@ function refreshAll(){ P.renderCal(); if (window.EBH) window.EBH.refresh(); }
 
 /* ---------- Vaccins ---------- */
 function vaccinsOf(h){
-  const by = {};
-  added.filter(e => e.kind === "soin" && e.horse === h.name && e.vaccin && e.done).forEach(e => { if (!by[e.vaccin] || by[e.vaccin].date < e.date) by[e.vaccin] = e; });
-  return Object.keys(by).map(v => { const e = by[v], until = addI(e.date, e.intv || {n:12,u:"mois"}); return {horse:h.name, vaccin:v, date:e.date, until, expired:until < T, soon:until >= T && until <= P.addDays(T,30)}; });
+  if (window.EBSO) window.EBSO.norm(); const by = {}, dd = (e) => e.doneDate || e.date;
+  added.filter(e => e.kind === "soin" && e.horse === h.name && e.vaccin && e.done).forEach(e => { if (!by[e.vaccin] || dd(by[e.vaccin]) < dd(e)) by[e.vaccin] = e; });
+  return Object.keys(by).map(v => { const e = by[v], until = addI(dd(e), e.intv || {n:12,u:"mois"}); return {horse:h.name, vaccin:v, date:dd(e), until, expired:until < T, soon:until >= T && until <= P.addDays(T,30)}; });
 }
 function vaccAlerts(){ return actifs().flatMap(vaccinsOf).filter(v => v.expired || v.soon).sort((a,b) => a.until.localeCompare(b.until)); }
 function vaccHTML(h){
-  const vs = vaccinsOf(h);
-  return '<div class="form-card">' + (vs.length ? '<div class="kvs">' + vs.map(v => '<div class="kv"><span>'+esc(v.vaccin)+' · '+frD(v.date)+'</span><b class="'+(v.expired?'v-exp':v.soon?'v-soon':'v-ok')+'">'+(v.expired?'Expiré le ':'Valable jusqu\'au ')+frD(v.until)+'</b></div>').join("") + '</div>'
+  const vs = vaccinsOf(h), pr = added.filter(e => e.kind === "soin" && e.horse === h.name && e.vaccin && !e.done).sort((a,b) => a.date.localeCompare(b.date));
+  return '<div class="form-card">' + (vs.length || pr.length ? '<div class="kvs">' + vs.map(v => '<div class="kv"><span>'+esc(v.vaccin)+' · '+frD(v.date)+'</span><b class="'+(v.expired?'v-exp':v.soon?'v-soon':'v-ok')+'">'+(v.expired?'Expiré le ':'Valable jusqu\'au ')+frD(v.until)+'</b></div>').join("") +
+      pr.map(e => '<div class="kv" data-open-id="'+e.id+'" style="cursor:pointer"><span>'+esc(e.vaccin)+'</span><b class="'+(e.date < T ? 'v-exp' : 'v-soon')+'">'+(e.date < T ? 'Prévu le '+frD(e.date)+', pas encore fait' : 'Prévu le '+frD(e.date))+'</b></div>').join("") + '</div>'
     : '<p class="hv-empty" style="margin:0">Aucune vaccination enregistrée.</p>') + '<button class="btn ghost" data-vadd style="margin-top:10px">+ Vaccination</button></div>';
 }
 function bindVacc(h){ document.querySelectorAll("#hv-fiche [data-vadd]").forEach(b => b.onclick = () => addSoin(h.name, "Vaccins")); }
@@ -2668,6 +2669,7 @@ const etatTxt = (x) => [x.poids ? x.poids + " kg" : "", x.nec ? "note " + x.nec 
 
 /* ---------- Onglet Soins de la fiche cheval ---------- */
 function fichePanel(h){
+  if (window.EBSO) window.EBSO.norm(); 
   const all = added.filter(e => e.kind === "soin" && e.horse === h.name).sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
   const todo = all.filter(e => !e.done), done = all.filter(e => e.done).reverse();
   const et = h.etat.slice().sort((a,b) => b.date.localeCompare(a.date));
@@ -2690,7 +2692,7 @@ function bindFiche(h){
 /* ---------- Page Soins et santé ---------- */
 let hf = "tous";
 function show(){
-  const hs = actifs(), body = $("hs-body");
+  if (window.EBSO) window.EBSO.norm(); const hs = actifs(), body = $("hs-body");
   if (!hs.length) { body.innerHTML = '<p class="hv-empty">Aucun cheval pour l\'instant. Ajoutez-les dans l\'onglet Chevaux : les soins, vaccins et rappels s\'organiseront ici.</p>' + contactsHTML(); bindContacts(); return; }
   if (hf !== "tous" && !hs.some(h => h.name === hf)) hf = "tous";
   const sel = hf === "tous" ? hs : hs.filter(h => h.name === hf), names = sel.map(h => h.name);
@@ -4671,6 +4673,7 @@ function open(e){
 
 /* Toute la ligne d'un soin (fiche cheval, page Soins) ouvre sa fiche, pas seulement le titre */
 document.addEventListener("click", (ev) => {
+  const kv = ev.target.closest && ev.target.closest(".kv[data-open-id]"); if (kv) { P.openDetail(+kv.dataset.openId); return; }
   const row = ev.target.closest && ev.target.closest(".tl-i"); if (!row) return;
   const b = row.querySelector("[data-open-id]"); if (!b) return;
   if (ev.target.closest("button, a, input, label, select, textarea, [data-open-id]")) return;
@@ -4695,7 +4698,20 @@ function pieces(x, done){
   render();
 }
 
-window.EBSO = {open, pieces};
+/* Cohérence des soins, d'où qu'ils viennent (bouton +, page Soins, fiche cheval, planning) :
+   - le cheval est rattaché à sa fiche même si le nom a été tapé avec une autre casse ou des espaces ;
+   - un vaccin est reconnu comme tel (rubrique Vaccins ou mot « vaccin ») et compte dans les vaccinations. */
+const low = (x) => String(x || "").trim().toLowerCase();
+function norm(){
+  const names = {}; (P.HORSES || []).forEach(h => names[low(h.name)] = h.name);
+  (P.added || []).forEach(e => {
+    const c = e.horse && names[low(e.horse)]; if (c && c !== e.horse) e.horse = c;
+    if (Array.isArray(e.horses)) e.horses = e.horses.map(x => names[low(x)] || x);
+    if (e.kind !== "soin" || !e.path) return;
+    if (!e.vaccin && (e.path[0] === "Vaccins" || /vaccin/i.test(e.path.join(" ")))) { e.vaccin = (e.path[0] === "Vaccins" ? e.path[1] : e.path.slice(1).join(" ")) || "Vaccin"; if (!e.intv) e.intv = {n:12, u:"mois"}; }
+  });
+}
+window.EBSO = {open, pieces, norm};
 })();
 
 </script>
