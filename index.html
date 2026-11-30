@@ -4613,17 +4613,24 @@ function open(e){
   e.pj = e.pj || []; if (e.crFile) { e.pj.unshift(Object.assign({}, e.crFile)); delete e.crFile; }
   let st = e.done ? "fait" : "afaire";
   const T = P.todayISO(), late = !e.done && e.date < T;
-  const c = e.contact != null && P.CONTACTS[e.contact] ? P.CONTACTS[e.contact] : null;
+  const MET = {"Visite vétérinaire":"Vétérinaire","Vaccins":"Vétérinaire","Coproscopie":"Vétérinaire","Soins de plaie / pansement":"Vétérinaire","Ostéo":"Ostéo","Massage":"Masseur","Maréchal":"Maréchal","Dentiste":"Dentiste"};
+  const met = MET[e.path[0]] || "Autre";
+  let ct = e.contact != null && P.CONTACTS[e.contact] ? String(e.contact) : "", ctN = "", ctT = "";
   const draft = e.pj.slice();
   const render = () => {
     P.openSheet('<div class="sh-kind k-soin">Soin · ' + esc(e.horse) + '</div><h3 class="sh-title">' + esc(e.path.join(" › ")) + '</h3>' +
       '<p class="sh-sub">Prévu le ' + esc(P.frLong(e.date)) + ' à ' + esc(e.time) + (late ? ' · <b style="color:#f0a08a">en retard</b>' : '') + '</p>' +
-      (c ? '<p class="sh-sub"><a class="sh-tel" href="tel:' + esc(c.tel.replace(/\s/g, "")) + '">Appeler ' + esc(c.nom) + ' (' + esc(c.metier.toLowerCase()) + ')</a></p>' : '') +
+      (() => { const c = ct !== "" && ct !== "new" ? P.CONTACTS[+ct] : null; return c && c.tel ? '<p class="sh-sub"><a class="sh-tel" href="tel:' + esc(c.tel.replace(/\s/g, "")) + '">Appeler ' + esc(c.nom) + ' (' + esc(c.metier.toLowerCase()) + ')</a></p>' : ''; })() +
       (e.series ? '<p class="sh-rem">↻ Soin récurrent (' + esc(String(e.rep || "").toLowerCase()) + ')</p>' : '') +
       '<div class="sub-label">Ce soin a-t-il été fait ?</div><div class="pick so-st" id="so-st">' +
         [["afaire","Pas encore"],["fait","Fait"],["pasfait","Pas fait"]].map(([v, l]) => '<button type="button" class="chip' + (st === v ? ' on' : '') + '" data-v="' + v + '">' + l + '</button>').join("") + '</div>' +
       (st === "fait" ? '<div class="field" style="margin-top:10px"><label for="so-dd">Fait le</label><input type="date" id="so-dd" value="' + esc(e.doneDate || (e.date <= T ? e.date : T)) + '"></div>' : '') +
       (st === "pasfait" ? '<div class="so-box"><p class="sh-sub" style="margin-top:0">Que voulez-vous faire ?</p><div class="field-row"><div class="field"><label for="so-rd">Reporter au</label><input type="date" id="so-rd" value="' + esc(e.date < T ? T : e.date) + '"></div><div class="field"><label for="so-rt">Heure</label><input type="time" id="so-rt" step="900" value="' + esc(e.time) + '"></div></div><button class="btn ghost" id="so-cancel" style="margin-top:8px">Annuler ce soin (il disparaît du planning)</button></div>' : '') +
+      (() => { const all = P.CONTACTS.map((c, i) => ({c, i})), mine = all.filter(x => x.c.metier === met), other = all.filter(x => x.c.metier !== met);
+        const opt = (x) => '<option value="' + x.i + '"' + (String(x.i) === ct ? ' selected' : '') + '>' + esc(x.c.nom) + ' · ' + esc(x.c.metier) + '</option>';
+        return '<div class="field" style="margin-top:10px"><label for="so-ct">Prestataire</label><select id="so-ct"><option value="">—</option>' + mine.map(opt).join("") +
+          (other.length ? '<optgroup label="Autres contacts">' + other.map(opt).join("") + '</optgroup>' : '') + '<option value="new"' + (ct === "new" ? ' selected' : '') + '>+ Nouveau contact</option></select></div>' +
+          (ct === "new" ? '<div class="field-row"><div class="field"><label for="so-ctn">Nom</label><input id="so-ctn" autocomplete="off" value="' + esc(ctN) + '"></div><div class="field"><label for="so-ctt">Téléphone</label><input id="so-ctt" type="tel" inputmode="tel" autocomplete="off" value="' + esc(ctT) + '"></div></div>' : ''); })() +
       '<div class="sub-label">Factures, ordonnances, photos</div><div class="so-pj" id="so-pj">' +
         draft.map((p, k) => '<div class="dk-th" data-pj="' + k + '">' + thumbOf(p) + '<button class="so-x" data-pjx="' + k + '" aria-label="Retirer">×</button></div>').join("") +
         '<label class="so-add"><input type="file" multiple id="so-f" hidden><span>+</span>Ajouter</label></div>' +
@@ -4631,7 +4638,8 @@ function open(e){
       '<div class="field"><label for="so-cr">Compte rendu / remarques</label><textarea id="so-cr" class="hf-text" placeholder="Ce qu\'a dit le praticien, ce qu\'il faut surveiller…">' + esc(e.cr || "") + '</textarea></div>' +
       (st !== "pasfait" ? '<div class="sub-label">Changer la date prévue</div><div class="field-row"><div class="field"><input type="date" id="so-d" value="' + esc(e.date) + '" aria-label="Jour"></div><div class="field"><input type="time" id="so-t" step="900" value="' + esc(e.time) + '" aria-label="Heure"></div></div>' : '') +
       '<button class="btn" id="so-ok">Enregistrer</button><button class="btn ghost" data-close>Fermer sans enregistrer</button>');
-    const keep = () => { const cr = $("so-cr"), co = $("so-cout"); if (cr) e._cr = cr.value; if (co) e._cout = co.value; };
+    const keep = () => { const cr = $("so-cr"), co = $("so-cout"); if (cr) e._cr = cr.value; if (co) e._cout = co.value; if ($("so-ct")) ct = $("so-ct").value; if ($("so-ctn")) { ctN = $("so-ctn").value; ctT = $("so-ctt").value; } };
+    $("so-ct").onchange = () => { keep(); render(); restore(); if ($("so-ctn")) $("so-ctn").focus(); };
     $("so-st").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { keep(); st = b.dataset.v; render(); restore(); });
     $("so-f").onchange = (ev) => { keep(); [...ev.target.files].forEach(f => draft.push({name:f.name, mime:f.type, url:URL.createObjectURL(f), file:f})); render(); restore(); };
     $("so-pj").querySelectorAll("[data-pj]").forEach(d => d.onclick = (ev) => { if (ev.target.closest("[data-pjx]")) return; window.EBD.viewFiles(draft, +d.dataset.pj); });
@@ -4641,6 +4649,9 @@ function open(e){
       P.closeSheet(); refresh(); P.toast("Soin annulé");
     };
     $("so-ok").onclick = () => {
+      keep();
+      if (ct === "new") { const n = ctN.trim(), t = ctT.trim(); if (!n) { P.toast("Indiquez le nom du prestataire"); return; } P.CONTACTS.push({metier:met, nom:n, tel:t}); ct = String(P.CONTACTS.length - 1); }
+      if (ct === "") delete e.contact; else e.contact = +ct;
       e.cr = $("so-cr").value.trim(); e.cout = $("so-cout").value; e.pj = draft;
       if (st === "fait") { e.done = true; e.doneDate = ($("so-dd") && $("so-dd").value) || e.date; }
       else { e.done = false; delete e.doneDate; }
