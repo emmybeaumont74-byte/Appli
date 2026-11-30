@@ -1631,6 +1631,7 @@ function closeSheet(){ $("sheet").hidden = true; document.body.style.overflow = 
 $("sheet").onclick = (e) => { if (e.target.id === "sheet" || e.target.closest("[data-close]")) closeSheet(); };
 function openDetail(id){
   const e = added.find(x => x.id === id); if (!e) return;
+  if (e.kind === "soin" && window.EBSO) { window.EBSO.open(e); return; }
   const k = colorKey(e);
   let h = '<div class="sh-kind k-'+k+'">'+KIND_LBL[k]+'</div><h3 class="sh-title">'+esc(evTitle(e))+'</h3>';
   if (isPeriod(e)) {
@@ -2583,14 +2584,14 @@ function soinItem(e, withHorse){
   const c = e.contact != null ? CONTACTS[e.contact] : null, late = !e.done && e.date < T;
   return '<div class="tl-i'+(e.done?' ok':'')+(late?' late':'')+'"><span class="tl-d">'+frD(e.date)+'<br>'+esc(e.time)+'</span><div><b data-open-id="'+e.id+'" class="tl-link">'+esc(e.path.join(" › ")+(withHorse ? " · " + e.horse : ""))+'</b>' +
     '<span>'+esc([e.cout?euro(e.cout):"", e.done?"Effectué":late?"En retard":"À faire", e.series?"↻ "+e.rep.toLowerCase():"", c?c.metier+" : "+c.nom:""].filter(Boolean).join(" · "))+'</span>' +
-    (e.note?'<em>'+esc(e.note)+'</em>':'') + (e.cr?'<em class="cr">Compte rendu : '+esc(e.cr)+'</em>':'') + (e.crFile?'<a class="cr-file" href="'+e.crFile.url+'" download="'+esc(e.crFile.name)+'">📎 '+esc(e.crFile.name)+'</a>':'') +
+    (e.note?'<em>'+esc(e.note)+'</em>':'') + (e.cr?'<em class="cr">Compte rendu : '+esc(e.cr)+'</em>':'') + (e.crFile?'<a class="cr-file" href="'+e.crFile.url+'" download="'+esc(e.crFile.name)+'">📎 '+esc(e.crFile.name)+'</a>':'') + (e.pj||[]).filter(x => x.url).map(x => '<a class="cr-file" href="'+x.url+'" download="'+esc(x.name)+'">📎 '+esc(x.name)+'</a>').join("") +
     '<div class="tl-act">'+(e.done?'':'<button data-sdone="'+e.id+'">Marquer effectué</button>')+(e.auto && !e.done?'<button data-sdeja="'+e.id+'">Déjà vermifugé</button>':'')+
-      '<button data-scr="'+e.id+'">'+(e.cr||e.crFile?'Modifier le compte rendu':'Compte rendu')+'</button>'+(c?'<a class="tl-call" href="tel:'+esc(c.tel.replace(/\s/g,""))+'">Appeler</a>':'')+'</div></div></div>';
+      '<button data-scr="'+e.id+'">'+(e.cr||e.crFile||(e.pj&&e.pj.length)?'Compte rendu et factures':'+ Compte rendu, facture')+'</button>'+(c?'<a class="tl-call" href="tel:'+esc(c.tel.replace(/\s/g,""))+'">Appeler</a>':'')+'</div></div></div>';
 }
 function bindItems(root){
   root.querySelectorAll("[data-sdone]").forEach(b => b.onclick = () => { added.find(x => x.id === +b.dataset.sdone).done = true; refreshAll(); P.toast("Soin effectué"); });
   root.querySelectorAll("[data-sdeja]").forEach(b => b.onclick = () => dejaSheet(added.find(x => x.id === +b.dataset.sdeja)));
-  root.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => crSheet(added.find(x => x.id === +b.dataset.scr)));
+  root.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => (window.EBSO ? window.EBSO.open : crSheet)(added.find(x => x.id === +b.dataset.scr)));
   root.querySelectorAll("[data-open-id]").forEach(b => b.onclick = () => P.openDetail(+b.dataset.openId));
   root.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => { const [n,k] = b.dataset.inc.split("|"); incidentView(horseOf(n), +k); });
   root.querySelectorAll("[data-etat]").forEach(b => b.onclick = () => etatSheet(b.dataset.etat));
@@ -3255,7 +3256,7 @@ const fileAtt = (f) => ({name:f.name, type:f.type, url:URL.createObjectURL(f), f
 function openAtt(a){
   if (!a) return;
   if (a.inv) { window.EBV.show(a.inv); return; }
-  const w = window.open(a.url, "_blank"); if (!w) { const l = document.createElement("a"); l.href = a.url; l.target = "_blank"; l.rel = "noopener"; l.click(); }
+  if (window.EBD) { window.EBD.viewFiles([a], 0); return; } const w = window.open(a.url, "_blank"); if (!w) { const l = document.createElement("a"); l.href = a.url; l.target = "_blank"; l.rel = "noopener"; l.click(); }
 }
 
 /* ---------- Modifier une case ---------- */
@@ -4351,7 +4352,7 @@ const OLD = {"Passeport / livret":"Passeport et papiers","Carte de propriété":
 window.EB_DOCRUBS = window.EB_DOCRUBS || []; /* rubriques créées par Elo (enregistrées dans Dropbox) */
 const rubs = () => BASE.slice(0, -1).concat(window.EB_DOCRUBS.filter(r => !BASE.includes(r)), ["Autre"]);
 const rubOf = (d) => { const t = OLD[d.type] || d.type; return rubs().includes(t) ? t : "Autre"; };
-const kindOf = (d) => { const t = (d.file && d.file.type) || d.mime || "", n = (d.name || "").toLowerCase();
+const kindOf = (d) => { const t = (d.file && d.file.type) || d.mime || (/^data:([^;,]+)/.exec(d.url || "") || [])[1] || "", n = (d.name || "").toLowerCase();
   if (/^image\//.test(t) || /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/.test(n)) return "img";
   if (/pdf/.test(t) || /\.pdf$/.test(n)) return "pdf";
   if (/^video\//.test(t) || /\.(mov|mp4|m4v|webm)$/.test(n)) return "vid";
@@ -4454,7 +4455,7 @@ function newRub(done){
 }
 
 /* ---------- Visionneuse ---------- */
-let vEl = null, list = [], vi = 0, Z = {s:1, x:0, y:0};
+let vEl = null, list = [], vi = 0, Z = {s:1, x:0, y:0}, mode = "docs";
 function ensure(){
   if (vEl) return;
   vEl = document.createElement("div"); vEl.className = "dk-v"; vEl.hidden = true;
@@ -4497,8 +4498,19 @@ function slide(d){
   return '<div class="dk-other"><p>' + esc(d.name) + '</p><p><a href="' + d.url + '" download="' + esc(d.name) + '">Télécharger le fichier</a></p></div>';
 }
 function view(h, i){
-  ensure(); H = h; list = h.docs.filter(d => rubOf(d) === open);
+  ensure(); H = h; mode = "docs"; list = h.docs.filter(d => rubOf(d) === open);
   if (!list.length) return close();
+  fill(i);
+}
+/* n'importe quels fichiers (pièces de soin, de compta, photos d'incident) : seulement Partager */
+async function viewFiles(files, i){
+  ensure(); mode = "free"; list = files.filter(f => f && f.url).map(f => Object.assign({name:"Pièce jointe"}, f));
+  if (!list.length) return;
+  await Promise.all(list.map(async d => { if (kindOf(d) === "file" && !d.mime) { try { d.mime = (await (await fetch(d.url)).blob()).type; } catch (e) {} } }));
+  fill(i || 0);
+}
+function fill(i){
+  $("dkv-mv").hidden = $("dkv-rn").hidden = $("dkv-rm").hidden = mode !== "docs";
   $("dkv-tr").innerHTML = list.map(d => '<div class="dk-slide">' + slide(d) + '</div>').join("");
   $("dkv-strip").innerHTML = list.map((d, k) => { const t = kindOf(d); return t === "img" ? '<img data-dks="' + k + '" src="' + d.url + '" alt="">' : '<span data-dks="' + k + '" class="dk-ph' + (t === "vid" ? ' v' : t === "pdf" ? '' : ' f') + '">' + (t === "vid" ? '▶' : t === "pdf" ? 'PDF' : '•') + '</span>'; }).join("");
   $("dkv-strip").querySelectorAll("[data-dks]").forEach(s => s.onclick = () => go(+s.dataset.dks));
@@ -4513,9 +4525,9 @@ function go(i){
   $("dkv-strip").querySelectorAll("[data-dks]").forEach(s => s.classList.toggle("on", +s.dataset.dks === vi));
   const on = $("dkv-strip").querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({inline:"center", block:"nearest"});
 }
-function close(){ if (!vEl) return; document.querySelectorAll("#dkv-tr video").forEach(v => v.pause()); vEl.hidden = true; document.body.style.overflow = ""; $("dkv-tr").innerHTML = ""; rerender && rerender(); }
+function close(){ if (!vEl) return; document.querySelectorAll("#dkv-tr video").forEach(v => v.pause()); vEl.hidden = true; $("dkv-tr").innerHTML = ""; if (mode === "docs") { document.body.style.overflow = ""; rerender && rerender(); } else if ($("sheet") && $("sheet").hidden) document.body.style.overflow = ""; }
 async function share(){
-  const d = list[vi]; let f = d.file;
+  const d = list[vi]; let f = d.file instanceof Blob ? d.file : null;
   try { if (!f) { const b = await (await fetch(d.url)).blob(); f = new File([b], d.name, {type:b.type}); } } catch (e) {}
   try { if (f && navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title:d.name}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = d.url; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
@@ -4539,7 +4551,107 @@ function remove(){
 }
 function refreshList(){ const keep = vi; const n = H.docs.filter(d => rubOf(d) === open).length; if (!n) { close(); return; } view(H, Math.min(keep, n - 1)); }
 
-window.EBD = {panel, bind, reset, rubs, BASE};
+/* Tous les liens vers une pièce jointe (blob:/data:) s'ouvrent dans la visionneuse, pas dans Aperçu */
+document.addEventListener("click", (ev) => {
+  if (!ev.isTrusted) return; /* les téléchargements lancés par l'appli elle-même ne sont pas concernés */
+  const a = ev.target.closest && ev.target.closest('a[href^="blob:"], a[href^="data:"]'); if (!a) return;
+  if (vEl && vEl.contains(a)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const box = a.closest(".inc-ph, .tl-i, .form-card, .sheet-body, #sheet-body") || a.parentElement;
+  const links = [...box.querySelectorAll('a[href^="blob:"], a[href^="data:"]')];
+  const files = links.map(l => ({url:l.getAttribute("href"), name:(l.getAttribute("download") || l.textContent || "").replace(/^📎\s*/, "").trim() || "Photo"}));
+  viewFiles(files, Math.max(0, links.indexOf(a)));
+}, true);
+
+window.EBD = {panel, bind, reset, rubs, BASE, viewFiles, kindOf};
+})();
+
+</script>
+<script>
+/* ======== Fiche d'un soin : fait / pas fait, infos, coût, factures et pièces jointes ======== */
+(function(){
+const P = window.EBP, $ = (id) => document.getElementById(id), esc = P.esc;
+const css = document.createElement("style");
+css.textContent = `
+.so-pj{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 6px}
+.so-pj .dk-th{border-radius:10px}
+.so-pj .so-x{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(11,10,8,.75);color:#fff;font-size:14px;line-height:24px;cursor:pointer;z-index:2}
+.so-add{display:flex;align-items:center;justify-content:center;flex-direction:column;aspect-ratio:1;border-radius:10px;border:1.5px dashed var(--line-strong);color:var(--gold-light);font-size:12px;cursor:pointer;text-align:center;gap:2px}
+.so-add span{font-size:22px;line-height:1}
+.so-st{display:flex;gap:8px;flex-wrap:wrap}
+.so-box{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px}
+.tl-i.so-row{cursor:pointer}`;
+document.head.appendChild(css);
+
+function refresh(){
+  try { P.renderCal(); } catch(e){}
+  try { if (window.EBS) window.EBS.refresh(); } catch(e){}
+  try { if (window.EBH) window.EBH.refresh(); } catch(e){}
+}
+const thumbOf = (p) => { const k = window.EBD.kindOf(p);
+  return k === "img" ? '<img src="' + p.url + '" alt="">' : '<span class="dk-ph' + (k === "pdf" ? '' : ' f') + '">' + (k === "pdf" ? 'PDF' : k === "vid" ? '▶' : 'Fichier') + '<i>' + esc(p.name.replace(/\.[a-z0-9]+$/i, "")) + '</i></span>'; };
+
+function open(e){
+  /* pièces : l'ancien « document du compte rendu » rejoint la liste */
+  e.pj = e.pj || []; if (e.crFile) { e.pj.unshift(Object.assign({}, e.crFile)); delete e.crFile; }
+  let st = e.done ? "fait" : "afaire";
+  const T = P.todayISO(), late = !e.done && e.date < T;
+  const c = e.contact != null && P.CONTACTS[e.contact] ? P.CONTACTS[e.contact] : null;
+  const draft = e.pj.slice();
+  const render = () => {
+    P.openSheet('<div class="sh-kind k-soin">Soin · ' + esc(e.horse) + '</div><h3 class="sh-title">' + esc(e.path.join(" › ")) + '</h3>' +
+      '<p class="sh-sub">Prévu le ' + esc(P.frLong(e.date)) + ' à ' + esc(e.time) + (late ? ' · <b style="color:#f0a08a">en retard</b>' : '') + '</p>' +
+      (c ? '<p class="sh-sub"><a class="sh-tel" href="tel:' + esc(c.tel.replace(/\s/g, "")) + '">Appeler ' + esc(c.nom) + ' (' + esc(c.metier.toLowerCase()) + ')</a></p>' : '') +
+      (e.series ? '<p class="sh-rem">↻ Soin récurrent (' + esc(String(e.rep || "").toLowerCase()) + ')</p>' : '') +
+      '<div class="sub-label">Ce soin a-t-il été fait ?</div><div class="pick so-st" id="so-st">' +
+        [["afaire","Pas encore"],["fait","Fait"],["pasfait","Pas fait"]].map(([v, l]) => '<button type="button" class="chip' + (st === v ? ' on' : '') + '" data-v="' + v + '">' + l + '</button>').join("") + '</div>' +
+      (st === "fait" ? '<div class="field" style="margin-top:10px"><label for="so-dd">Fait le</label><input type="date" id="so-dd" value="' + esc(e.doneDate || (e.date <= T ? e.date : T)) + '"></div>' : '') +
+      (st === "pasfait" ? '<div class="so-box"><p class="sh-sub" style="margin-top:0">Que voulez-vous faire ?</p><div class="field-row"><div class="field"><label for="so-rd">Reporter au</label><input type="date" id="so-rd" value="' + esc(e.date < T ? T : e.date) + '"></div><div class="field"><label for="so-rt">Heure</label><input type="time" id="so-rt" step="900" value="' + esc(e.time) + '"></div></div><button class="btn ghost" id="so-cancel" style="margin-top:8px">Annuler ce soin (il disparaît du planning)</button></div>' : '') +
+      '<div class="sub-label">Factures, ordonnances, photos</div><div class="so-pj" id="so-pj">' +
+        draft.map((p, k) => '<div class="dk-th" data-pj="' + k + '">' + thumbOf(p) + '<button class="so-x" data-pjx="' + k + '" aria-label="Retirer">×</button></div>').join("") +
+        '<label class="so-add"><input type="file" multiple id="so-f" hidden><span>+</span>Ajouter</label></div>' +
+      '<div class="field"><label for="so-cout">Coût (€)</label><input id="so-cout" type="number" inputmode="decimal" value="' + esc(e.cout || "") + '"></div>' +
+      '<div class="field"><label for="so-cr">Compte rendu / remarques</label><textarea id="so-cr" class="hf-text" placeholder="Ce qu\'a dit le praticien, ce qu\'il faut surveiller…">' + esc(e.cr || "") + '</textarea></div>' +
+      (st !== "pasfait" ? '<div class="sub-label">Changer la date prévue</div><div class="field-row"><div class="field"><input type="date" id="so-d" value="' + esc(e.date) + '" aria-label="Jour"></div><div class="field"><input type="time" id="so-t" step="900" value="' + esc(e.time) + '" aria-label="Heure"></div></div>' : '') +
+      '<button class="btn" id="so-ok">Enregistrer</button><button class="btn ghost" data-close>Fermer sans enregistrer</button>');
+    const keep = () => { const cr = $("so-cr"), co = $("so-cout"); if (cr) e._cr = cr.value; if (co) e._cout = co.value; };
+    $("so-st").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { keep(); st = b.dataset.v; render(); restore(); });
+    $("so-f").onchange = (ev) => { keep(); [...ev.target.files].forEach(f => draft.push({name:f.name, mime:f.type, url:URL.createObjectURL(f), file:f})); render(); restore(); };
+    $("so-pj").querySelectorAll("[data-pj]").forEach(d => d.onclick = (ev) => { if (ev.target.closest("[data-pjx]")) return; window.EBD.viewFiles(draft, +d.dataset.pj); });
+    $("so-pj").querySelectorAll("[data-pjx]").forEach(b => b.onclick = () => { keep(); draft.splice(+b.dataset.pjx, 1); render(); restore(); });
+    if ($("so-cancel")) $("so-cancel").onclick = () => {
+      const k = P.added.indexOf(e); if (k >= 0) P.added.splice(k, 1);
+      P.closeSheet(); refresh(); P.toast("Soin annulé");
+    };
+    $("so-ok").onclick = () => {
+      e.cr = $("so-cr").value.trim(); e.cout = $("so-cout").value; e.pj = draft;
+      if (st === "fait") { e.done = true; e.doneDate = ($("so-dd") && $("so-dd").value) || e.date; }
+      else { e.done = false; delete e.doneDate; }
+      if (st === "pasfait") { e.date = $("so-rd").value || e.date; e.time = $("so-rt").value || e.time; }
+      else if ($("so-d")) { e.date = $("so-d").value || e.date; e.time = $("so-t").value || e.time; }
+      delete e._cr; delete e._cout;
+      P.closeSheet(); refresh();
+      P.toast(st === "fait" ? "Soin enregistré comme fait" : st === "pasfait" ? "Soin reporté au " + P.frDate(e.date) : "Soin enregistré", 3000);
+    };
+  };
+  const restore = () => { if (e._cr != null && $("so-cr")) $("so-cr").value = e._cr; if (e._cout != null && $("so-cout")) $("so-cout").value = e._cout; };
+  render();
+  /* fermer sans enregistrer : on oublie les saisies en cours */
+  const s = $("sheet"), obs = new MutationObserver(() => { if (s.hidden) { delete e._cr; delete e._cout; obs.disconnect(); } });
+  obs.observe(s, {attributes:true, attributeFilter:["hidden"]});
+}
+
+/* Toute la ligne d'un soin (fiche cheval, page Soins) ouvre sa fiche, pas seulement le titre */
+document.addEventListener("click", (ev) => {
+  const row = ev.target.closest && ev.target.closest(".tl-i"); if (!row) return;
+  const b = row.querySelector("[data-open-id]"); if (!b) return;
+  if (ev.target.closest("button, a, input, label, select, textarea, [data-open-id]")) return;
+  P.openDetail(+b.dataset.openId);
+});
+const mark = () => document.querySelectorAll(".tl-i").forEach(r => { if (r.querySelector("[data-open-id]")) r.classList.add("so-row"); });
+new MutationObserver(mark).observe(document.body, {childList:true, subtree:true});
+
+window.EBSO = {open};
 })();
 
 </script>
