@@ -1847,6 +1847,7 @@ async function makePdf(){
   const paper = box.querySelector(".paper"); paper.style.cssText = "max-width:none;width:794px;font-size:13.5px;box-shadow:none;border-radius:0;padding:40px 52px";
   document.body.appendChild(box);
   try {
+    const top0 = paper.getBoundingClientRect().top, cuts = [...paper.querySelectorAll("tr, p, h4, table, .pp-head, .pp-client, .pp-foot, .ivp-split")].map(r => (r.getBoundingClientRect().bottom - top0) * 2).sort((a, b) => a - b);
     const canvas = await window.html2canvas(paper, {scale:2, backgroundColor:"#ffffff"});
     const pdf = new window.jspdf.jsPDF({unit:"pt", format:"a4"});
     const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
@@ -1855,12 +1856,16 @@ async function makePdf(){
       let w = W, h = canvas.height * W / canvas.width; if (h > H) { h = H; w = canvas.width * H / canvas.height; }
       pdf.addImage(canvas.toDataURL("image/jpeg", .92), "JPEG", (W-w)/2, 0, w, h);
     } else {
-      for (let y = 0, p = 0; y < canvas.height; y += pageH, p++) {
-        const c = document.createElement("canvas"), hh = Math.min(pageH, canvas.height - y);
+      const mg = Math.round(28 * canvas.width / W);
+      for (let y = 0, p = 0, hh = 0; y < canvas.height - 2; y += hh, p++) {
+        if (p && !cuts.some(v => v > y + 4)) break;
+        const room = p ? pageH - 2 * mg : pageH - mg; hh = Math.min(room, canvas.height - y);
+        if (y + hh < canvas.height) { const k = cuts.filter(v => v > y + room * .5 && v <= y + room).pop(); if (k) hh = Math.ceil(k - y); }
+        const c = document.createElement("canvas");
         c.width = canvas.width; c.height = hh;
         const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,hh); g.drawImage(canvas, 0, y, canvas.width, hh, 0, 0, canvas.width, hh);
         if (p) pdf.addPage();
-        pdf.addImage(c.toDataURL("image/jpeg", .92), "JPEG", 0, 0, W, hh * W / canvas.width);
+        pdf.addImage(c.toDataURL("image/jpeg", .92), "JPEG", 0, p ? 28 : 0, W, hh * W / canvas.width);
       }
     }
     return pdf.output("blob");
@@ -2262,29 +2267,35 @@ function bindInvest(h){
 function investPdf(h){
   const d = invData(h), o = h.owner || {}, I = window.EBV.ISSUER, logo = (document.querySelector(".logo img") || {}).src || "";
   const fD = (x) => x ? x.split("-").reverse().join("/") : "";
-  const tab = (a, total) => '<table class="pp-tab ivp-tab"><thead><tr><th>Date</th><th>Libellé</th><th>Facture</th><th class="r">Montant</th></tr></thead><tbody>' +
-    (a.length ? a.map(x => '<tr><td>'+fD(x.date)+'</td><td>'+esc(x.lib)+'</td><td>'+esc(x.fac||(x.att?"jointe":""))+'</td><td class="r">'+euro(x.montant)+'</td></tr>').join("") : '<tr><td colspan="4">—</td></tr>') +
-    '</tbody><tfoot><tr><td colspan="3">Total</td><td class="r">'+euro(total)+'</td></tr></tfoot></table>';
-  const ss = added.filter(e => e.kind === "seance" && e.horse === h.name && e.done), so = soinsOfH(h).filter(e => e.done).sort((a,b) => b.date.localeCompare(a.date));
-  const types = {}; ss.forEach(e => types[e.path[0]] = (types[e.path[0]]||0) + 1);
-  const pieces = d.investisseur.concat(d.moi, d.recettes).filter(x => x.att);
-  const html = '<div class="paper rp ivp"><div class="pp-head"><img src="'+logo+'" alt=""><div class="pp-iss"><b>'+esc(I.nom)+'</b><br>'+I.adresse.map(esc).join("<br>")+'<br><b>Téléphone :</b> '+esc(I.tel)+'<br><b>Email :</b> '+esc(I.email)+'</div></div>' +
-    '<div class="pp-client"><b>Investisseur :</b><br><br><b>'+esc(o.nom||"")+'</b>'+(o.adresse?'<br>'+esc(o.adresse):'')+'</div>' +
-    '<h4 class="pp-title">SUIVI INVESTISSEUR – '+esc(h.name.toUpperCase())+'</h4>' +
-    '<p class="ivp-sub">Relevé arrêté au '+fD(T)+(h.arrivee?' · cheval arrivé le '+fD(h.arrivee):'')+' · '+esc(h.info||"")+' · statut : '+esc(h.statut||"")+'</p>' +
-    '<div class="ivp-kpis"><div><span>Payé par l\'investisseur</span><b>'+euro(d.tInv)+'</b></div><div><span>Payé par Emmy</span><b>'+euro(d.tMoi)+'</b></div><div><span>Recettes</span><b>'+euro(d.tRec)+'</b></div><div><span>'+(d.vendu?'Prix de vente':'Prix visé')+'</span><b>'+(d.prix?euro(d.prix):'—')+'</b></div></div>' +
-    (d.prix ? '<p class="pp-u">'+(d.vendu?'Partage de la vente':'Partage si vendu au prix visé')+'</p><table class="pp-tab ivp-tab"><tbody>' +
-      '<tr><td>'+(d.vendu?'Prix de vente':'Prix de revente visé')+'</td><td class="r">'+euro(d.prix)+'</td></tr>' + (d.tRec?'<tr><td>+ Recettes avant la vente</td><td class="r">'+euro(d.tRec)+'</td></tr>':'') +
-      '<tr><td>− Frais payés par l\'investisseur (remboursés)</td><td class="r">'+euro(d.tInv)+'</td></tr><tr><td>− Frais payés par Emmy (remboursés)</td><td class="r">'+euro(d.tMoi)+'</td></tr>' +
-      '<tr class="b"><td>Bénéfice partagé à 50 / 50</td><td class="r">'+euro(d.benef)+'</td></tr></tbody></table>' +
-      '<div class="ivp-split"><div><span>Revient à '+esc(o.nom||"l'investisseur")+'</span><b>'+euro(d.pourInv)+'</b><small>'+euro(d.tInv)+' + '+euro(d.part)+'</small></div><div><span>Revient à Emmy</span><b>'+euro(d.pourMoi)+'</b><small>'+euro(d.tMoi)+' + '+euro(d.part)+'</small></div></div>' : '') +
-    '<p class="pp-u">Frais payés par l\'investisseur</p>' + tab(d.investisseur, d.tInv) +
-    '<p class="pp-u">Frais payés par Emmy</p>' + tab(d.moi, d.tMoi) +
-    (d.recettes.length ? '<p class="pp-u">Recettes avant la vente</p>' + tab(d.recettes, d.tRec) : '') +
-    '<p class="pp-u">Travail et santé</p><p>'+(ss.length ? ss.length+' séance'+(ss.length>1?'s':'')+' réalisée'+(ss.length>1?'s':'')+' : '+Object.keys(types).map(k => esc(k.toLowerCase())+' ×'+types[k]).join(", ")+'.' : 'Aucune séance enregistrée.') +
-      (so.length ? '<br>Derniers soins : '+so.slice(0,6).map(e => fD(e.date)+' '+esc(e.path.join(" › "))).join(" · ")+'.' : '') + '</p>' +
-    (pieces.length ? '<p class="pp-u">Factures jointes</p><p>'+pieces.map(x => esc(x.lib)+' ('+fD(x.date)+') : '+esc(x.att.name)).join("<br>")+'</p>' : '') +
-    '<div class="pp-foot">'+esc(I.nom)+' · '+esc(I.tel)+' · '+esc(I.email)+'</div></div>';
+  const nomInv = o.nom || "l'investisseur";
+  const fac = (x) => { const n = (x.atts || (x.att ? [x.att] : [])).length; return esc(x.fac || (n ? (n > 1 ? n + " jointes" : "jointe") : "")); };
+  const frais = d.investisseur.map(x => Object.assign({qui:"inv"}, x)).concat(d.moi.map(x => Object.assign({qui:"moi"}, x)))
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const css = '<style>.ivt{width:100%;border-collapse:collapse;margin:2% 0 4%;font-size:.92em}.ivt th,.ivt td{border:1px solid #cfc6b8;padding:1.1% 1.4%;text-align:left;vertical-align:top}' +
+    '.ivt thead th{background:#1a1714;color:#f3e3b5;font-weight:700;font-size:.9em;text-transform:uppercase;letter-spacing:.03em}.ivt tbody tr:nth-child(even) td{background:#f8f3ec}' +
+    '.ivt .r{text-align:right;white-space:nowrap}.ivt .c{text-align:center;white-space:nowrap}.ivt td.dt{white-space:nowrap;width:12%}.ivt tfoot td{font-weight:700;background:#f1e6d6;border-top:2px solid #1a1714}' +
+    '.ivt tfoot tr.g td{background:#1a1714;color:#f3e3b5}.ivt .m{color:#999}.ivt-h{font-weight:700;margin:4% 0 0!important;font-size:1.02em}</style>';
+  const amt = (v) => v ? euro(v) : '<span class="m">—</span>';
+  const tFrais = '<p class="ivt-h">Frais engagés</p><table class="ivt"><thead><tr><th>Date</th><th>Nature</th><th class="c">Facture</th><th class="r">Payé par ' + esc(nomInv) + '</th><th class="r">Payé par Emmy</th></tr></thead><tbody>' +
+    (frais.length ? frais.map(x => '<tr><td class="dt">' + fD(x.date) + '</td><td>' + esc(x.lib) + '</td><td class="c">' + fac(x) + '</td><td class="r">' + amt(x.qui === "inv" ? +x.montant : 0) + '</td><td class="r">' + amt(x.qui === "moi" ? +x.montant : 0) + '</td></tr>').join("") : '<tr><td colspan="5">Aucun frais enregistré.</td></tr>') +
+    '</tbody><tfoot><tr><td colspan="3" class="r">Sous-totaux</td><td class="r">' + euro(d.tInv) + '</td><td class="r">' + euro(d.tMoi) + '</td></tr>' +
+    '<tr class="g"><td colspan="3" class="r">Total des frais</td><td colspan="2" class="r">' + euro(d.tInv + d.tMoi) + '</td></tr></tfoot></table>';
+  const tRec = d.recettes.length ? '<p class="ivt-h">Recettes avant la vente</p><table class="ivt"><thead><tr><th>Date</th><th>Nature</th><th class="c">Facture</th><th class="r">Montant</th></tr></thead><tbody>' +
+    d.recettes.map(x => '<tr><td class="dt">' + fD(x.date) + '</td><td>' + esc(x.lib) + '</td><td class="c">' + fac(x) + '</td><td class="r">' + euro(x.montant) + '</td></tr>').join("") +
+    '</tbody><tfoot><tr class="g"><td colspan="3" class="r">Total des recettes</td><td class="r">' + euro(d.tRec) + '</td></tr></tfoot></table>' : '';
+  const tPart = d.prix ? '<p class="ivt-h">' + (d.vendu ? 'Partage de la vente' : 'Partage si vendu au prix visé') + '</p><table class="ivt"><tbody>' +
+      '<tr><td>' + (d.vendu ? 'Prix de vente' : 'Prix de revente visé') + '</td><td class="r">' + euro(d.prix) + '</td></tr>' + (d.tRec ? '<tr><td>+ Recettes avant la vente</td><td class="r">' + euro(d.tRec) + '</td></tr>' : '') +
+      '<tr><td>− Frais payés par ' + esc(nomInv) + ' (remboursés)</td><td class="r">' + euro(d.tInv) + '</td></tr><tr><td>− Frais payés par Emmy (remboursés)</td><td class="r">' + euro(d.tMoi) + '</td></tr></tbody>' +
+      '<tfoot><tr><td class="r">Bénéfice partagé à 50 / 50</td><td class="r">' + euro(d.benef) + '</td></tr></tfoot></table>' +
+    '<table class="ivt"><thead><tr><th></th><th class="r">Frais remboursés</th><th class="r">Moitié du bénéfice</th><th class="r">Revient à</th></tr></thead><tbody>' +
+      '<tr><td>' + esc(nomInv) + '</td><td class="r">' + euro(d.tInv) + '</td><td class="r">' + euro(d.part) + '</td><td class="r"><b>' + euro(d.pourInv) + '</b></td></tr>' +
+      '<tr><td>Emmy</td><td class="r">' + euro(d.tMoi) + '</td><td class="r">' + euro(d.part) + '</td><td class="r"><b>' + euro(d.pourMoi) + '</b></td></tr></tbody></table>' : '';
+  const html = '<div class="paper rp ivp">' + css + '<div class="pp-head"><img src="' + logo + '" alt=""><div class="pp-iss"><b>' + esc(I.nom) + '</b><br>' + I.adresse.map(esc).join("<br>") + '<br><b>Téléphone :</b> ' + esc(I.tel) + '<br><b>Email :</b> ' + esc(I.email) + '</div></div>' +
+    '<div class="pp-client"><b>Investisseur :</b><br><br><b>' + esc(o.nom || "") + '</b>' + (o.adresse ? '<br>' + esc(o.adresse) : '') + '</div>' +
+    '<h4 class="pp-title">SUIVI INVESTISSEUR – ' + esc(h.name.toUpperCase()) + '</h4>' +
+    '<p class="ivp-sub">Relevé arrêté au ' + fD(T) + (h.arrivee ? ' · cheval arrivé le ' + fD(h.arrivee) : '') + (h.statut ? ' · statut : ' + esc(h.statut) : '') + '</p>' +
+    tFrais + tRec + tPart +
+    '</div>';
   window.EBV.showDoc(html, "Suivi-investisseur-" + h.name.replace(/\s+/g,"-") + "-" + T, "Suivi investisseur " + h.name);
 }
 function bindPanel(h){
