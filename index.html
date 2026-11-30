@@ -654,6 +654,10 @@
   .fin-note{font-size:13px;color:var(--muted);margin-top:10px}
   .fin-note b{color:var(--gold-light);font-weight:500}
   .deps{display:grid;gap:6px}
+  .dep{flex-wrap:wrap}
+  .dep p.clips{order:9;flex:0 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding-top:2px}
+  .dep p.clips small{font-size:12px;color:var(--muted)}
+  .cr-file{max-width:100%;overflow-wrap:anywhere;margin-right:10px}
   .dep{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);color:var(--text)}
   .dep.ref{border-left:3px solid var(--c-cours)}
   .dep div{flex:1;min-width:0}
@@ -2116,7 +2120,7 @@ function panel(h){
       '<div class="field"><label for="hf-dfac">N° de facture liée (facultatif)</label><input id="hf-dfac" placeholder="Ex. facture maréchal 2026-114"></div>' +
       (h.prop && h.prop !== "À moi" ? '<label class="sh-done"><input type="checkbox" id="hf-dref"><span>À refacturer au propriétaire</span></label>' : '') +
       '<button class="btn" id="hf-dadd">Ajouter la dépense</button></div>' +
-    '<div class="sub-label">Toutes les dépenses</div>' + (deps.length ? '<div class="deps">' + deps.map(d => '<div class="dep'+(d.refact?' ref':'')+'"><div><b>'+esc(d.lib)+'</b><span>'+esc([frD(d.date), d.soin?'lié au soin':'', d.auto?'calcul automatique':'', d.fac?'facture '+d.fac:'', d.refact?'refacturé au propriétaire':'à ma charge'].filter(Boolean).join(" · "))+'</span></div>'+(d.atts||(d.att?[d.att]:[])).map(a => '<a class="clip" href="'+a.url+'" download="'+esc(a.name||"Facture")+'" title="Ouvrir la pièce">📎</a>').join("")+'<strong>'+euro(d.montant)+'</strong>'+(d.soin||d.auto?'':'<button data-ddel="'+d.k+'" aria-label="Supprimer">×</button>')+'</div>').join("") + '</div>' : '<p class="hv-empty">Aucune dépense.</p>');
+    '<div class="sub-label">Toutes les dépenses</div>' + (deps.length ? '<div class="deps">' + deps.map(d => '<div class="dep'+(d.refact?' ref':'')+'"><div><b>'+esc(d.lib)+'</b><span>'+esc([frD(d.date), d.soin?'lié au soin':'', d.auto?'calcul automatique':'', d.fac?'facture '+d.fac:'', d.refact?'refacturé au propriétaire':'à ma charge'].filter(Boolean).join(" · "))+'</span></div>'+clipsOf(d)+'<strong>'+euro(d.montant)+'</strong>'+(d.soin||d.auto?'':'<button data-ddel="'+d.k+'" aria-label="Supprimer">×</button>')+'</div>').join("") + '</div>' : '<p class="hv-empty">Aucune dépense.</p>');
 }
 function recettesOf(h){
   const out = h.recettes.map((r,k) => Object.assign({k}, r));
@@ -2226,10 +2230,11 @@ function invData(h){
   const by = (a) => a.sort((x,y) => (x.date||"").localeCompare(y.date||""));
   return {investisseur:by(investisseur), moi:by(moi), recettes:by(recettes), vendu, prix, tInv, tMoi, tRec, benef, part, pourInv:tInv + part, pourMoi:tMoi + part};
 }
+const clipsOf = (x) => { const a = x.atts || (x.att ? [x.att] : []); return a.length ? '<p class="clips">' + a.map(f => '<a class="clip" href="' + f.url + '" download="' + esc(f.name || "Facture") + '" title="Ouvrir la pièce">📎</a>').join("") + (a.length > 1 ? '<small>' + a.length + ' factures</small>' : "") + '</p>' : ""; };
 const soinsOfH = (h) => added.filter(e => e.kind === "soin" && e.horse === h.name);
 function investPanel(h){
   const d = invData(h), o = h.owner || {};
-  const row = (x, del) => '<div class="dep"><div><b>'+esc(x.lib)+'</b><span>'+esc([frD(x.date), x.fac?'facture '+x.fac:'', x.auto?'repris automatiquement':''].filter(Boolean).join(" · "))+'</span></div>'+(x.atts||(x.att?[x.att]:[])).map(a => '<a class="clip" href="'+a.url+'" download="'+esc(a.name||"Facture")+'" title="Ouvrir la pièce">📎</a>').join("")+'<strong>'+euro(x.montant)+'</strong>'+(del && !x.auto?'<button class="iv-pj" data-ivpj="'+x.src+'|'+x.k+'" title="Factures">+📎</button><button data-ivdel="'+x.src+'|'+x.k+'" aria-label="Supprimer">×</button>':'')+'</div>';
+  const row = (x, del) => '<div class="dep"><div><b>'+esc(x.lib)+'</b><span>'+esc([frD(x.date), x.fac?'facture '+x.fac:'', x.auto?'repris automatiquement':''].filter(Boolean).join(" · "))+'</span></div>'+clipsOf(x)+'<strong>'+euro(x.montant)+'</strong>'+(del && !x.auto?'<button class="iv-pj" data-ivpj="'+x.src+'|'+x.k+'" title="Factures">+📎</button><button data-ivdel="'+x.src+'|'+x.k+'" aria-label="Supprimer">×</button>':'')+'</div>';
   const list = (a) => a.length ? '<div class="deps">'+a.map(x => row(x, true)).join("")+'</div>' : '<p class="hv-empty" style="margin:0">Rien pour l\'instant.</p>';
   return '<div class="form-card"><div class="kvs"><div class="kv"><span>Investisseur</span><b>'+esc(o.nom||"À renseigner (bouton Modifier)")+'</b></div>' + (o.tel?'<div class="kv"><span>Téléphone</span><b><a class="sh-tel" href="tel:'+esc(o.tel.replace(/\s/g,""))+'">'+esc(o.tel)+'</a></b></div>':'') + '<div class="kv"><span>Partage</span><b>Frais remboursés à la revente, puis bénéfice à 50 / 50</b></div></div></div>' +
     '<button class="btn" id="iv-pdf">Relevé PDF pour '+esc(o.nom||"l'investisseur")+'</button>' +
@@ -4569,7 +4574,7 @@ document.addEventListener("click", (ev) => {
   const a = ev.target.closest && ev.target.closest('a[href^="blob:"], a[href^="data:"]'); if (!a) return;
   if (vEl && vEl.contains(a)) return;
   ev.preventDefault(); ev.stopPropagation();
-  const box = a.closest(".inc-ph, .tl-i, .form-card, .sheet-body, #sheet-body") || a.parentElement;
+  const box = a.closest(".clips, .inc-ph, .tl-i, .form-card, .sheet-body, #sheet-body") || a.parentElement;
   const links = [...box.querySelectorAll('a[href^="blob:"], a[href^="data:"]')];
   const files = links.map(l => ({url:l.getAttribute("href"), name:(l.getAttribute("download") || l.textContent || "").replace(/^📎\s*/, "").trim() || "Photo"}));
   viewFiles(files, Math.max(0, links.indexOf(a)));
