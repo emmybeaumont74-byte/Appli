@@ -462,6 +462,12 @@
   .ev .ev-t{color:var(--c,var(--gold-light))!important;filter:brightness(1.25)}
   .ev.k-note{border-style:dashed!important;border-left-style:solid!important}
   .ev.done{opacity:.55}
+  .v-jour .ev:has(.ev-ck){padding-left:40px}
+  .ev-ck{position:absolute;left:0;top:0;bottom:0;width:38px;display:flex;align-items:center;justify-content:center;z-index:1}
+  .ev-ck::before{content:"";width:20px;height:20px;border-radius:6px;border:1.5px solid var(--gold-light);background:rgba(0,0,0,.25);box-sizing:border-box}
+  .ev-ck.on::before{content:"✓";background:var(--gold-light);color:#1a1714;font-weight:700;font-size:14px;line-height:17px;text-align:center}
+  .v-jour .ev.tiny .ev-ck::before{width:16px;height:16px;font-size:12px;line-height:13px}
+  .ev.done .ev-s{text-decoration:line-through}
   .ev.done b{text-decoration:line-through;text-decoration-color:rgba(255,255,255,.4)}
   .ev.clash{box-shadow:0 0 0 1.5px #e0795f inset}
   .ev b .bell,.vac .bell,.sh-rem .bell{width:11px;height:11px;vertical-align:-1px;margin-right:3px;stroke-width:2}
@@ -1608,6 +1614,7 @@ function renderCal(){
       const w = 100/o.n, e = o.e;
       const flags = (e.done?'<span class="ev-ok">✓</span>':'') + (e.rem && e.rem!=="Aucun"?BELL:'') + (e.series?'<span class="ev-rep">↻</span>':'');
       html += '<button class="ev k-'+colorKey(e)+(h<40?' tiny':'')+(o.n>1?' clash':'')+(e.done?' done':'')+'" data-id="'+e.id+'" style="top:'+top+'px;height:'+h+'px;left:calc('+(o.col*w)+'% + 2px);width:calc('+w+'% - 4px)">' +
+        (calView === "jour" && e.kind !== "note" ? '<span class="ev-ck'+(e.done?' on':'')+'" role="checkbox" aria-checked="'+(e.done?'true':'false')+'" aria-label="Fait" data-ck="'+e.id+'"></span>' : '') +
         '<span class="ev-t">'+esc(e.time)+(o.n>1?' ⚠':'')+'</span><b>'+flags+esc(evTitle(e))+'</b>' + (evSub(e)?'<span class="ev-s">'+esc(evSub(e))+'</span>':'') + '</button>';
     });
     html += '</div>';
@@ -1619,7 +1626,11 @@ function renderCal(){
   $("cal-grid").className = "cal-grid v-" + calView;
   $("cal-grid").innerHTML = head + '<div class="cg-body">' + html + '</div>';
   $("cal-grid").querySelectorAll(".cg-hd [data-day]").forEach(b => b.onclick = () => { selDay = b.dataset.day; calView = "jour"; renderCal(); });
-  document.querySelectorAll("#cal [data-id]").forEach(b => b.onclick = () => openDetail(+b.dataset.id));
+  document.querySelectorAll("#cal [data-id]").forEach(b => b.onclick = (ev) => {
+    const ck = ev.target.closest(".ev-ck");
+    if (ck) { ev.stopPropagation(); const x = added.find(y => y.id === +ck.dataset.ck); if (!x) return; x.done = !x.done; if (x.done && x.kind === "soin" && !x.doneDate) x.doneDate = x.date; if (!x.done) delete x.doneDate; renderCal(); try { if (window.EBS) window.EBS.refresh(); if (window.EBH) window.EBH.refresh(); } catch (er) {} toast(x.done ? "Fait ✓" : "Remis à faire"); return; }
+    openDetail(+b.dataset.id);
+  });
   renderHome();
   if (window.EBS) window.EBS.refresh();
 }
