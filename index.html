@@ -2053,7 +2053,7 @@ function renderFiche(){
   $("hv-fiche").querySelectorAll("[data-ht]").forEach(b => b.onclick = () => { tab = b.dataset.ht; if (window.EBD) window.EBD.reset(); renderFiche(); });
   bindPanel(h);
 }
-function tabsOf(h){ const t = [["infos","Infos"],["docs","Documents"],["travail","Travail"],["soins","Soins"],["finances","Finances"]]; if (h.statut === "À vendre" || h.vente || h.acheteurs.length) t.push(["vente","Vente"]); if (h.prop === "Investisseur") t.push(["invest","Investisseur"]); if (!h.prop || h.prop === "À moi" || h.dp) t.push(["dp","DP"]); return t; }
+function tabsOf(h){ const t = [["infos","Infos"],["docs","Documents"],["travail","Travail"],["soins","Soins"],["finances","Finances"]]; if (h.statut === "À vendre" || h.vente || h.acheteurs.length) t.push(["vente","Vente"]); t.push(["invest","Investisseur"]); t.push(["dp","DP"]); return t; }
 const isConfie = (h) => h.prop && h.prop !== "À moi";
 /* chronologie complète */
 function chrono(h){
