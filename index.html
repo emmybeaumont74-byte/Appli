@@ -2041,7 +2041,7 @@ function renderFiche(){
   $("hv-list").hidden = true; $("hv-fiche").hidden = false;
   const ph = h.photos[0];
   let html = '<div class="f-top"><button class="f-round" id="hf-back" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><div class="f-kicker">Fiche cheval</div><button class="f-round" id="hf-edit" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>' +
-    '<div class="hf-hero"><div class="hf-photo"'+(ph?' style="background-image:url('+ph+')"':'')+'>'+(ph?'':'<span>'+esc(h.name[0])+'</span>')+'</div>' +
+    '<div class="hf-hero"><div class="hf-photo"'+(ph?' style="background-image:url('+ph+')"':'')+'>'+(ph?'<button class="hf-crop" data-crop="'+HORSES.indexOf(h)+'">✂︎ Recadrer</button>':'<span>'+esc(h.name[0])+'</span>')+'</div>' +
     '<div class="hf-id"><h2>'+esc(h.name)+'</h2><p>'+esc([h.sexe, ageOf(h.naissance), h.race, h.robe].filter(Boolean).join(" · "))+'</p>' +
     '<div class="hf-badges"><button class="hst big '+ST_CLASS[h.statut]+'" id="hf-statut">'+esc(h.statut)+' <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>'+(h.prop?'<span class="hprop big">'+esc(h.prop)+'</span>':'')+(isArch(h)?'<span class="hprop big">Archivé</span>':'')+'</div></div></div>' +
     '<div class="cal-switch hf-tabs">' + tabsOf(h).map(([k,l]) => '<button data-ht="'+k+'" class="'+(tab===k?'on':'')+'">'+l+'</button>').join("") + '</div>' +
@@ -4723,6 +4723,92 @@ function norm(){
   });
 }
 window.EBSO = {open, pieces, norm};
+})();
+
+</script>
+<script>
+/* ======== Recadrer la photo de profil d'un cheval (cadre 4/3, glisser + zoom à deux doigts ou curseur) ======== */
+(function(){
+const P = window.EBP, $ = (id) => document.getElementById(id);
+const css = document.createElement("style");
+css.textContent = `
+.hf-photo .hf-crop{position:absolute;right:10px;bottom:10px;z-index:2;font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;border:1px solid rgba(241,217,152,.6);background:rgba(11,10,8,.7);color:var(--gold-light);cursor:pointer;backdrop-filter:blur(4px)}
+.cr-box{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:14px;background:#000;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.cr-box img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none;-webkit-user-drag:none}
+.cr-box::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid rgba(241,217,152,.85);border-radius:14px;
+  background:linear-gradient(rgba(241,217,152,.25),rgba(241,217,152,.25)) 33.33% 0/1px 100% no-repeat,linear-gradient(rgba(241,217,152,.25),rgba(241,217,152,.25)) 66.66% 0/1px 100% no-repeat,
+  linear-gradient(rgba(241,217,152,.25),rgba(241,217,152,.25)) 0 33.33%/100% 1px no-repeat,linear-gradient(rgba(241,217,152,.25),rgba(241,217,152,.25)) 0 66.66%/100% 1px no-repeat}
+.cr-zoom{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:var(--muted);font-size:13px}
+.cr-zoom input{flex:1;accent-color:var(--gold)}
+.cr-tools{display:flex;gap:8px;margin:6px 0 12px}`;
+document.head.appendChild(css);
+
+function load(src){ return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; }); }
+
+async function open(h){
+  if (!h || !h.photos || !h.photos[0]) return;
+  /* on recadre toujours à partir de la photo d'origine, pour pouvoir recommencer sans perte */
+  const src = (h.photoCrop && h.photoCrop === h.photos[0] && h.photoOrig) ? h.photoOrig : h.photos[0];
+  let img; try { img = await load(src); } catch (e) { P.toast("Photo pas encore chargée, réessayez dans un instant"); return; }
+  P.openSheet('<div class="sh-kind">' + P.esc(h.name) + '</div><h3 class="sh-title">Recadrer la photo</h3>' +
+    '<p class="sh-sub">Faites glisser la photo et zoomez avec deux doigts (ou le curseur). Ce qui est dans le cadre sera la photo de profil.</p>' +
+    '<div class="cr-box" id="cr-box"><img id="cr-img" alt=""></div>' +
+    '<div class="cr-zoom"><span>−</span><input type="range" id="cr-z" min="1" max="5" step="0.01" value="1"><span>+</span></div>' +
+    '<div class="cr-tools"><button class="btn ghost" id="cr-rot" style="margin:0">↻ Pivoter</button><button class="btn ghost" id="cr-reset" style="margin:0">Recentrer</button></div>' +
+    '<button class="btn" id="cr-ok">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+  const box = $("cr-box"), el = $("cr-img");
+  let rot = 0, base = img, W = 0, H = 0, z = 1, x = 0, y = 0;
+  const bw = () => box.clientWidth, bh = () => box.clientHeight;
+  const rotated = () => { /* image tournée par quarts de tour, dessinée dans un canvas */
+    if (!rot) return img;
+    const c = document.createElement("canvas"), s = rot % 180 !== 0;
+    c.width = s ? img.height : img.width; c.height = s ? img.width : img.height;
+    const g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.rotate(rot * Math.PI / 180); g.drawImage(img, -img.width / 2, -img.height / 2);
+    return c;
+  };
+  const cover = () => Math.max(bw() / W, bh() / H);
+  const clamp = () => { const k = cover() * z, w = W * k, hh = H * k; x = Math.min(0, Math.max(bw() - w, x)); y = Math.min(0, Math.max(bh() - hh, y)); };
+  const draw = () => { clamp(); el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + (cover() * z) + ')'; };
+  const setBase = () => {
+    base = rotated(); W = base.width; H = base.height;
+    el.src = base.toDataURL ? base.toDataURL("image/jpeg", .9) : src; el.style.width = W + "px"; el.style.height = H + "px";
+    z = 1; $("cr-z").value = 1; const k = cover(); x = (bw() - W * k) / 2; y = (bh() - H * k) / 2; draw();
+  };
+  const zoomAt = (nz, cx, cy) => { nz = Math.min(5, Math.max(1, nz)); const k0 = cover() * z, k1 = cover() * nz; x = cx - (cx - x) * k1 / k0; y = cy - (cy - y) * k1 / k0; z = nz; $("cr-z").value = z; draw(); };
+  requestAnimationFrame(setBase);
+  /* glisser et pincer */
+  const pts = new Map(); let last = null;
+  box.addEventListener("pointerdown", (ev) => { box.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, {x:ev.clientX, y:ev.clientY}); last = null; });
+  box.addEventListener("pointermove", (ev) => {
+    if (!pts.has(ev.pointerId)) return; const p0 = pts.get(ev.pointerId); pts.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+    if (pts.size === 1) { x += ev.clientX - p0.x; y += ev.clientY - p0.y; draw(); return; }
+    const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = box.getBoundingClientRect();
+    const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+    if (last) { x += cx - last.cx; y += cy - last.cy; zoomAt(z * d / last.d, cx, cy); }
+    last = {d, cx, cy};
+  });
+  const up = (ev) => { pts.delete(ev.pointerId); last = null; };
+  box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  box.addEventListener("wheel", (ev) => { ev.preventDefault(); const r = box.getBoundingClientRect(); zoomAt(z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1), ev.clientX - r.left, ev.clientY - r.top); }, {passive:false});
+  $("cr-z").oninput = () => zoomAt(+$("cr-z").value, bw() / 2, bh() / 2);
+  $("cr-rot").onclick = () => { rot = (rot + 90) % 360; setBase(); };
+  $("cr-reset").onclick = () => setBase();
+  $("cr-ok").onclick = () => {
+    const k = cover() * z, sx = -x / k, sy = -y / k, sw = bw() / k, sh = bh() / k;
+    const outW = Math.min(1400, Math.round(sw)), c = document.createElement("canvas");
+    c.width = Math.max(1, outW); c.height = Math.round(c.width * 3 / 4);
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(base, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/jpeg", .88);
+    h.photoOrig = src; h.photoCrop = out; h.photos[0] = out;
+    P.closeSheet(); try { window.EBH.refresh(); } catch (e) {} P.toast("Photo recadrée");
+  };
+}
+
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest && ev.target.closest("[data-crop]"); if (!b) return;
+  ev.stopPropagation(); open(P.HORSES[+b.dataset.crop]);
+});
+window.EBPH = {open};
 })();
 
 </script>
