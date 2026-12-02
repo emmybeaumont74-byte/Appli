@@ -5114,7 +5114,7 @@ function panel(h){
     return '<div class="dpe-card"><p>Un planning sur l\'année que vous partagez avec les DP de ' + esc(h.name) + ' par un simple lien. Elles y notent leurs jours, ce qu\'elles font et leurs concours, et tout le monde voit les changements en quelques secondes.</p>' +
       '<p>Elles ne voient que ce cheval : sa photo, son descriptif, ce planning et vos séances et soins prévus sur lui. Jamais la compta, les prix ni les autres chevaux.</p>' +
       (rt ? '<button class="btn" id="dpe-on">Activer le planning DP</button>'
-          : '<button class="btn" id="dpe-auth">1. Autoriser l\'espace DP dans Dropbox</button><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
+          : '<a class="btn" id="dpe-auth" href="#" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">1. Autoriser l\'espace DP dans Dropbox</a><p class="c-hint" style="margin:8px 0 0">Dropbox s\'ouvre. Touchez « Autoriser » : un code s\'affiche dans un cadre (« Entrez ce code dans EB Valo DP »). Touchez « Copier » à côté du code, puis revenez ici.</p><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
   }
   const d = h.dp;
   return '<div class="dpe-card"><div class="sub-label" style="margin-top:0">Les DP</div><div class="dpe-names">' + (d.dps || []).map((n, k) => '<span>' + esc(n) + '<button data-dpdel="' + k + '" aria-label="Retirer">×</button></span>').join("") + '</div>' +
@@ -5127,7 +5127,7 @@ let ui = null;
 function bind(h, rerender){
   if (ui) { ui.destroy(); ui = null; }
   if ($("dpe-on")) $("dpe-on").onclick = () => { h.dp = {rt:anyRt(), cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); };
-  if ($("dpe-auth")) $("dpe-auth").onclick = async () => { const u = await window.EBDP_CORE.authStart(KEY); window.open(u, "_blank"); };
+  if ($("dpe-auth")) { const a = $("dpe-auth"); window.EBDP_CORE.authStart(KEY).then(u => { a.href = u; }); a.onclick = (ev) => { if (a.getAttribute("href") === "#") { ev.preventDefault(); P.toast("Un instant, puis touchez à nouveau"); } }; }
   if ($("dpe-code-ok")) $("dpe-code-ok").onclick = async () => {
     const c = $("dpe-code").value.trim(); if (!c) { P.toast("Collez le code donné par Dropbox"); return; }
     try { const rt = await window.EBDP_CORE.authFinish(KEY, c); h.dp = {rt, cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); P.toast("Planning DP activé"); }
