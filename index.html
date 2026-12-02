@@ -4919,6 +4919,7 @@ function client(key, rt, cid){
     get state(){ return state; }, get pending(){ return Object.keys(pend).length; },
     async fiche(){ return (await get(FICHE)).json; },
     async publish(obj){ return put(FICHE, obj, null); },
+    async publishRaw(path, obj){ return put(path, obj, null); },
     async revoke(){ try { await call("https://api.dropboxapi.com/2/auth/token/revoke", {method:"POST"}); } catch(e){} }
   };
 }
@@ -5117,7 +5118,7 @@ function panel(h){
     return '<div class="dpe-card"><p>Un planning sur l\'année que vous partagez avec les DP de ' + esc(h.name) + ' par un simple lien. Elles y notent leurs jours, ce qu\'elles font et leurs concours, et tout le monde voit les changements en quelques secondes.</p>' +
       '<p>Elles ne voient que ce cheval : sa photo, son descriptif, ce planning et vos séances et soins prévus sur lui. Jamais la compta, les prix ni les autres chevaux.</p>' +
       (rt ? '<button class="btn" id="dpe-on">Activer le planning DP</button>'
-          : '<a class="btn" id="dpe-auth" href="#" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">1. Autoriser l\'espace DP dans Dropbox</a><p class="c-hint" style="margin:8px 0 0">Dropbox s\'ouvre. Touchez « Autoriser » : un code s\'affiche dans un cadre (« Entrez ce code dans EB Valo DP »). Touchez « Copier » à côté du code, puis revenez ici.</p><p class="c-hint" style="margin:8px 0 0">Rien ne s\'ouvre ? <a href="#" id="dpe-copy" style="color:var(--gold-light)">Copiez ce lien</a> et collez-le dans la barre d\'adresse de Safari.</p><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
+          : '<a class="btn" id="dpe-auth" href="#" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">1. Autoriser l\'espace DP dans Dropbox</a><p class="c-hint" style="margin:8px 0 0">Dropbox s\'ouvre. Touchez « Autoriser » : un code s\'affiche dans un cadre (« Entrez ce code dans EB Valo DP »). Touchez « Copier » à côté du code, puis revenez ici.</p><p class="c-hint" style="margin:8px 0 0">Rien ne s\'ouvre ? Dans Safari, allez sur <b style="user-select:all;-webkit-user-select:all">' + esc(BASE) + 'dp-connexion.html</b> et suivez les 2 étapes : l\'onglet DP s\'activera tout seul ensuite.</p><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
   }
   const d = h.dp;
   return '<div class="dpe-card"><div class="sub-label" style="margin-top:0">Les DP</div><div class="dpe-names">' + (d.dps || []).map((n, k) => '<span>' + esc(n) + '<button data-dpdel="' + k + '" aria-label="Retirer">×</button></span>').join("") + '</div>' +
@@ -5126,17 +5127,31 @@ function panel(h){
       '<button class="btn" id="dpe-share">Envoyer le lien aux DP</button><p class="dpe-link">Le lien donne accès uniquement au planning de ' + esc(h.name) + '. Si vous voulez couper l\'accès à quelqu\'un : <a href="#" id="dpe-cut" style="color:var(--gold-light)">changer le lien</a>.</p></div>' +
     '<div id="dpe-plan"></div>';
 }
+/* Activation faite dans Safari (page dp-connexion.html) : on récupère la clé déposée dans l'espace DP */
+let adopting = null;
+function adopt(){
+  if (adopting) return adopting;
+  adopting = (async () => {
+    try { const C = window.EBCLOUD; if (!C || !C.rpc) return "";
+      const r = await C.rpc("files/search_v2", {query:"connexion-dp.json", options:{filename_only:true, max_results:10}});
+      const m = (r.matches || []).map(x => x.metadata && x.metadata.metadata).filter(x => x && /\/connexion-dp\.json$/i.test(x.path_lower || "")).sort((a, b) => (b.server_modified || "").localeCompare(a.server_modified || ""))[0];
+      if (!m) return "";
+      const {blob} = await C.download(m.path_lower); const j = JSON.parse(await blob.text()); return j.rt || "";
+    } catch (e) { return ""; } finally { adopting = null; }
+  })();
+  return adopting;
+}
 let ui = null;
 function bind(h, rerender){
   if (ui) { ui.destroy(); ui = null; }
   if ($("dpe-on")) $("dpe-on").onclick = () => { h.dp = {rt:anyRt(), cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); };
-  if ($("dpe-auth")) { const a = $("dpe-auth"); window.EBDP_CORE.authStart(KEY).then(u => { a.href = u; }); a.onclick = (ev) => { if (a.getAttribute("href") === "#") { ev.preventDefault(); P.toast("Un instant, puis touchez à nouveau"); } };
-    $("dpe-copy").onclick = async (ev) => { ev.preventDefault(); const u = await window.EBDP_CORE.authStart(KEY); try { await navigator.clipboard.writeText(u); P.toast("Lien copié : collez-le dans Safari"); } catch (e) { prompt("Copiez ce lien et collez-le dans Safari :", u); } }; }
+  if ($("dpe-auth")) { const a = $("dpe-auth"); window.EBDP_CORE.authStart(KEY).then(u => { a.href = u; }); a.onclick = (ev) => { if (a.getAttribute("href") === "#") { ev.preventDefault(); P.toast("Un instant, puis touchez à nouveau"); } }; }
   if ($("dpe-code-ok")) $("dpe-code-ok").onclick = async () => {
     const c = $("dpe-code").value.trim(); if (!c) { P.toast("Collez le code donné par Dropbox"); return; }
     try { const rt = await window.EBDP_CORE.authFinish(KEY, c); h.dp = {rt, cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); P.toast("Planning DP activé"); }
     catch (e) { P.toast("Code refusé : recommencez l'étape 1"); }
   };
+  if ((!h.dp || !h.dp.rt) && !anyRt()) adopt().then(rt => { if (rt && (!h.dp || !h.dp.rt)) { h.dp = {rt, cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); P.toast("Planning DP activé"); } });
   if (!h.dp || !h.dp.rt) return;
   const d = h.dp;
   document.querySelectorAll("[data-dpdel]").forEach(b => b.onclick = () => { d.dps.splice(+b.dataset.dpdel, 1); rerender(); publish(h); });
@@ -5665,7 +5680,7 @@ async function boot(){
   if (!(await onReturn())) return;
   await start();
 }
-window.EBCLOUD = {tick, settings, snapshot, ics, importExcel, writeExcel, get state(){ return state; }, _set:SET};
+window.EBCLOUD = {tick, settings, snapshot, ics, importExcel, writeExcel, rpc, download, get state(){ return state; }, _set:SET};
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
 

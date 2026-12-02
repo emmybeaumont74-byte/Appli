@@ -139,6 +139,7 @@ function client(key, rt, cid){
     get state(){ return state; }, get pending(){ return Object.keys(pend).length; },
     async fiche(){ return (await get(FICHE)).json; },
     async publish(obj){ return put(FICHE, obj, null); },
+    async publishRaw(path, obj){ return put(path, obj, null); },
     async revoke(){ try { await call("https://api.dropboxapi.com/2/auth/token/revoke", {method:"POST"}); } catch(e){} }
   };
 }
