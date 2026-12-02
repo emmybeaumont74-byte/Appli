@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Planning DP</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#0b0a08;--bg2:#14120e;--card:#17150f;--card2:#1d1a13;--line:rgba(212,175,95,.22);--line-strong:rgba(212,175,95,.55);--gold:#d4af5f;--gold-light:#f1d998;--text:#f4efe3;--muted:#a59d8a;
+  --serif:"Didot","Bodoni 72","Bodoni MT","Playfair Display",Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;--gold-grad:linear-gradient(135deg,#f6e3a8 0%,#d4af5f 40%,#a07c32 70%,#e9cf86 100%)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);font-family:var(--sans);-webkit-text-size-adjust:100%}
+.wrap{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
+.kick{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#d94bc4;margin-bottom:8px}
+.hero{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center;margin-bottom:12px}
+.ph{aspect-ratio:4/3;border-radius:14px;background:#1d1a13 center/cover no-repeat;border:1px solid var(--line)}
+h1{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.05}
+.info{color:var(--muted);font-size:13px;margin-top:4px}
+.desc{font-size:14px;line-height:1.45;color:var(--text);margin:0 0 12px;white-space:pre-line}
+details{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px;background:var(--card)}
+summary{cursor:pointer;color:var(--gold-light);font-size:14px}
+.msg{padding:40px 10px;text-align:center;color:var(--muted);line-height:1.5}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(20,18,14,.95);border:1px solid var(--line-strong);color:var(--gold-light);padding:10px 16px;border-radius:999px;font-size:14px;z-index:99;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kick">Planning des demi-pensionnaires</div>
+  <div id="head"></div>
+  <div id="plan"><p class="msg">Chargement…</p></div>
+</div>
+<script>window.EB_DP_CONFIG = {"key": "g7o1qza0xw3lnmc"};</script>
+<script>
+/* ======== Espace DP : lecture / écriture du planning partagé dans le dossier d'appli Dropbox « DP » ========
+   Ce dossier est séparé du reste du Dropbox d'Elo : la clé donnée aux DP n'ouvre QUE ce dossier.
+   Fichiers : /<cheval>/fiche.json (publiée par l'appli d'Elo) et /<cheval>/planning.json (écrit par tout le monde). */
+(function(){
+const hjson = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const LS = {get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} }};
+
+/* Connexion d'Elo au dossier DP (une seule fois) : code PKCE, sans secret */
+async function authStart(key){
+  const v = b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const ch = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
+  LS.set("ebv-dp-pkce", v);
+  return "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({client_id:key, response_type:"code", code_challenge:ch, code_challenge_method:"S256", token_access_type:"offline"});
+}
+async function authFinish(key, code){
+  const r = await fetch("https://api.dropboxapi.com/oauth2/token", {method:"POST", body:new URLSearchParams({grant_type:"authorization_code", code:code.trim(), client_id:key, code_verifier:LS.get("ebv-dp-pkce") || ""})});
+  if (!r.ok) throw new Error("Code refusé par Dropbox");
+  LS.set("ebv-dp-pkce", null);
+  return (await r.json()).refresh_token;
+}
+
+function client(key, rt, cid){
+  let token = null, exp = 0;
+  const dir = "/" + cid, PLAN = dir + "/planning.json", FICHE = dir + "/fiche.json";
+  async function access(){
+    if (token && Date.now() < exp) return token;
+    let r; try { r = await fetch("https://api.dropboxapi.com/oauth2/token", {method:"POST", body:new URLSearchParams({grant_type:"refresh_token", refresh_token:rt, client_id:key})}); }
+    catch (e) { throw Object.assign(new Error("Hors réseau"), {offline:true}); }
+    if (r.status === 400 || r.status === 401) throw Object.assign(new Error("Lien plus valable"), {auth:true});
+    if (!r.ok) throw new Error("Dropbox injoignable");
+    const j = await r.json(); token = j.access_token; exp = Date.now() + (j.expires_in - 60) * 1000; return token;
+  }
+  async function call(url, opt, retry){
+    const t = await access(); opt.headers = Object.assign({Authorization:"Bearer " + t}, opt.headers || {});
+    let r; try { r = await fetch(url, opt); } catch (e) { throw Object.assign(new Error("Hors réseau"), {offline:true}); }
+    if (r.status === 401 && !retry) { token = null; return call(url, opt, true); }
+    if ((r.status === 429 || r.status >= 500) && !retry) { await new Promise(x => setTimeout(x, 1500)); return call(url, opt, true); }
+    if (r.status === 409) { const j = await r.json().catch(() => ({})); const e = new Error(j.error_summary || "conflit"); e.dbx = j.error_summary || ""; throw e; }
+    if (!r.ok) throw new Error("Dropbox : erreur " + r.status);
+    return r;
+  }
+  const nf = (e) => e && e.dbx && /not_found/.test(e.dbx);
+  async function meta(path){ try { return await (await call("https://api.dropboxapi.com/2/files/get_metadata", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({path})})).json(); } catch (e) { if (nf(e)) return null; throw e; } }
+  async function get(path){
+    try { const r = await call("https://content.dropboxapi.com/2/files/download", {method:"POST", headers:{"Dropbox-API-Arg":hjson({path})}});
+      let m = {}; try { m = JSON.parse(r.headers.get("Dropbox-API-Result") || "{}"); } catch(e){}
+      return {json:JSON.parse(await r.text() || "{}"), rev:m.rev || ""}; }
+    catch (e) { if (nf(e)) return {json:null, rev:""}; throw e; }
+  }
+  async function put(path, obj, rev){
+    const mode = rev === null ? "overwrite" : rev ? {".tag":"update", update:rev} : {".tag":"add"};
+    const r = await call("https://content.dropboxapi.com/2/files/upload", {method:"POST", headers:{"Content-Type":"application/octet-stream", "Dropbox-API-Arg":hjson({path, mode, autorename:false, mute:true})}, body:new Blob([JSON.stringify(obj)])});
+    return (await r.json()).rev;
+  }
+
+  /* ---- Planning : fusion entrée par entrée (la modification la plus récente gagne, suppressions comprises) ---- */
+  const PK = "ebv-dp-pend-" + cid;
+  let items = {}, rev = "", pend = {}, listeners = [], busy = null, timer = null, state = "ok";
+  try { pend = JSON.parse(LS.get(PK) || "{}"); } catch(e){ pend = {}; }
+  try { items = JSON.parse(LS.get("ebv-dp-cache-" + cid) || "{}"); } catch(e){ items = {}; }
+  Object.values(pend).forEach(x => items[x.id] = x);
+  const merge = (a, b) => { const o = Object.assign({}, a); Object.values(b || {}).forEach(x => { if (!o[x.id] || (o[x.id].upd || 0) <= (x.upd || 0)) o[x.id] = x; }); return o; };
+  const emit = () => { LS.set("ebv-dp-cache-" + cid, JSON.stringify(items)); listeners.forEach(f => { try { f(); } catch(e){} }); };
+  const setState = (s) => { if (s !== state) { state = s; emit(); } };
+  async function pull(){
+    const m = await meta(PLAN);
+    if (m && m.rev === rev) return false;
+    const {json, rev:r} = m ? await get(PLAN) : {json:null, rev:""};
+    rev = r; items = merge(merge({}, (json && json.items) || {}), pend); emit(); return true;
+  }
+  async function flush(){
+    for (let k = 0; k < 4 && Object.keys(pend).length; k++) {
+      const {json, rev:r} = await get(PLAN);
+      const all = merge((json && json.items) || {}, pend);
+      try { rev = await put(PLAN, {v:1, items:all}, r); items = all; pend = {}; LS.set(PK, "{}"); emit(); return; }
+      catch (e) { if (!(e.dbx && /conflict/.test(e.dbx))) throw e; }
+    }
+  }
+  async function sync(){
+    if (busy) return busy;
+    busy = (async () => { try { if (Object.keys(pend).length) await flush(); await pull(); setState("ok"); } catch (e) { setState(e.auth ? "auth" : "offline"); } finally { busy = null; } })();
+    return busy;
+  }
+  function save(x){
+    x.upd = Date.now(); items[x.id] = x; pend[x.id] = x; LS.set(PK, JSON.stringify(pend)); emit(); sync();
+  }
+  function start(){
+    if (timer) return; sync();
+    timer = setInterval(() => { if (document.visibilityState === "visible") sync(); }, 4000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); });
+    window.addEventListener("online", () => sync());
+  }
+  function stop(){ clearInterval(timer); timer = null; }
+  return {
+    start, stop, sync, save,
+    list(){ return Object.values(items).filter(x => !x.del); },
+    on(f){ listeners.push(f); }, off(f){ listeners = listeners.filter(x => x !== f); },
+    get state(){ return state; }, get pending(){ return Object.keys(pend).length; },
+    async fiche(){ return (await get(FICHE)).json; },
+    async publish(obj){ return put(FICHE, obj, null); },
+    async revoke(){ try { await call("https://api.dropboxapi.com/2/auth/token/revoke", {method:"POST"}); } catch(e){} }
+  };
+}
+window.EBDP_CORE = {authStart, authFinish, client};
+})();
+
+</script>
+<script>
+/* ======== Planning des DP : vue par mois sur l'année, ajout / modification, partagé en direct ======== */
+(function(){
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const iso = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+const today = () => iso(new Date());
+const pd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return iso(d); };
+const MOIS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const JOURS = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+const QUOI = ["Plat","Obstacle","Balade","Longe","Travail à pied","Dressage","Cross","Paddock / repos","Autre"];
+const TYPES = [["dp","Jour de DP"],["concours","Concours"],["absent","Pas disponible"]];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const css = document.createElement("style");
+css.textContent = `
+.dpx{font-family:var(--sans,system-ui);color:var(--text,#f4efe3)}
+.dpx-who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 10px;font-size:13px;color:var(--muted,#a59d8a)}
+.dpx-chip{font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;border:1px solid var(--line-strong,rgba(212,175,95,.55));background:none;color:var(--text,#f4efe3);cursor:pointer}
+.dpx-chip.on{background:var(--gold-grad,#d4af5f);color:#1a1714;border-color:transparent;font-weight:600}
+.dpx-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 8px}
+.dpx-nav b{font-family:var(--serif,Georgia);font-weight:400;font-size:22px}
+.dpx-nav button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line,rgba(212,175,95,.22));background:none;color:var(--gold-light,#f1d998);font-size:20px;cursor:pointer}
+.dpx-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted,#a59d8a);margin-bottom:8px}
+.dpx-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.dpx-days{display:grid;gap:5px}
+.dpx-day{display:grid;grid-template-columns:52px minmax(0,1fr) 38px;gap:8px;align-items:start;padding:8px 8px 8px 10px;border-radius:12px;border:1px solid var(--line,rgba(212,175,95,.22));background:var(--card,#17150f)}
+.dpx-day.we{background:var(--card2,#1d1a13)}
+.dpx-day.today{border-color:var(--gold,#d4af5f);box-shadow:0 0 0 1px var(--gold,#d4af5f) inset}
+.dpx-day.past{opacity:.6}
+.dpx-d{font-size:12px;color:var(--muted,#a59d8a);line-height:1.2;padding-top:3px}
+.dpx-d b{display:block;font-size:19px;color:var(--text,#f4efe3);font-weight:500}
+.dpx-list{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dpx-it{display:block;width:100%;text-align:left;font:inherit;font-size:13px;line-height:1.3;padding:6px 9px;border-radius:9px;border:0;border-left:3px solid var(--k,#d4af5f);background:rgba(255,255,255,.05);color:var(--text,#f4efe3);cursor:pointer;overflow-wrap:anywhere}
+.dpx-it small{display:block;color:var(--muted,#a59d8a);font-size:12px}
+.dpx-it.ro{cursor:default;opacity:.8;background:none;border-left-style:dashed}
+.dpx-empty{font-size:12px;color:var(--muted,#a59d8a);padding-top:6px}
+.dpx-warn{font-size:12px;color:#f0a08a}
+.dpx-add{width:34px;height:34px;border-radius:50%;border:1px dashed var(--line-strong,rgba(212,175,95,.55));background:none;color:var(--gold-light,#f1d998);font-size:20px;line-height:1;cursor:pointer}
+.dpx-st{font-size:12px;color:var(--muted,#a59d8a);text-align:right;min-height:16px;margin-bottom:4px}
+.dpx-st.bad{color:#f0a08a}
+.dpx-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.dpx-sh{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:var(--bg2,#14120e);border:1px solid var(--line,rgba(212,175,95,.22));border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.dpx-ov{align-items:center}.dpx-sh{border-radius:22px}}
+.dpx-sh h3{font-family:var(--serif,Georgia);font-weight:400;font-size:24px;margin:0 0 4px}
+.dpx-sh .dpx-sub{color:var(--muted,#a59d8a);font-size:13px;margin:0 0 10px}
+.dpx-lb{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-light,#f1d998);margin:12px 0 6px}
+.dpx-row{display:flex;gap:6px;flex-wrap:wrap}
+.dpx-in{width:100%;font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--line,rgba(212,175,95,.22));background:var(--card,#17150f);color:var(--text,#f4efe3)}
+.dpx-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dpx-btn{display:block;width:100%;margin-top:12px;font:inherit;font-size:16px;font-weight:600;padding:13px;border-radius:999px;border:0;background:var(--gold-grad,#d4af5f);color:#1a1714;cursor:pointer}
+.dpx-btn.gh{background:none;border:1px solid var(--line-strong,rgba(212,175,95,.55));color:var(--gold-light,#f1d998);font-weight:500}
+.dpx-btn.del{background:none;border:1px solid rgba(224,121,95,.6);color:#f0a08a;font-weight:500}`;
+document.head.appendChild(css);
+
+const KCOL = {dp:"#d4af5f", concours:"#4fb3a0", absent:"#8a8274", emmy:"#d94bc4"};
+
+function sheet(html){
+  const ov = document.createElement("div"); ov.className = "dpx-ov dpx";
+  ov.innerHTML = '<div class="dpx-sh" role="dialog">' + html + '</div>';
+  ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) ov.remove(); });
+  document.body.appendChild(ov); return ov;
+}
+
+/* ctx : {core, fiche(), owner:true|false, ownerName:"Emmy", me(), setMe(n), toast(t)} */
+function mount(box, ctx){
+  let month = today().slice(0, 7);
+  const who = () => ctx.me();
+  const names = () => { const f = ctx.fiche() || {}; return (f.dps || []).filter(Boolean); };
+  const label = (x) => x.type === "concours" ? "Concours" + (x.lieu ? " · " + x.lieu : "") + (x.epreuve ? " (" + x.epreuve + ")" : "")
+    : x.type === "absent" ? "Pas disponible" : (x.quoi && x.quoi.length ? x.quoi.join(", ") : "DP");
+  const status = () => { const s = ctx.core.state, p = ctx.core.pending;
+    return s === "auth" ? '<span class="bad">Ce lien n\'est plus valable, demandez-en un nouveau.</span>' : s === "offline" ? (p ? p + ' modification' + (p > 1 ? 's' : '') + ' en attente du réseau' : 'Hors réseau') : 'À jour · partagé en direct'; };
+  function render(){
+    const [y, m] = month.split("-").map(Number), n = new Date(y, m, 0).getDate(), T = today();
+    const all = ctx.core.list(), ag = ((ctx.fiche() || {}).agenda || []);
+    const byDay = {}; all.forEach(x => (byDay[x.date] = byDay[x.date] || []).push(x));
+    const agDay = {}; ag.forEach(x => (agDay[x.date] = agDay[x.date] || []).push(x));
+    let h = '<div class="dpx-st' + (ctx.core.state !== "ok" ? ' bad' : '') + '">' + status() + '</div>';
+    if (!ctx.owner) h += '<div class="dpx-who">Vous êtes : ' + (names().length ? names().map(nm => '<button class="dpx-chip' + (who() === nm ? ' on' : '') + '" data-me="' + esc(nm) + '">' + esc(nm) + '</button>').join("") : '<span>(Emmy doit d\'abord ajouter les prénoms des DP)</span>') + '</div>';
+    h += '<div class="dpx-nav"><button data-mv="-1" aria-label="Mois précédent">‹</button><b>' + MOIS[m - 1] + ' ' + y + '</b><button data-mv="1" aria-label="Mois suivant">›</button></div>';
+    h += '<div class="dpx-legend"><span><i style="background:' + KCOL.dp + '"></i>DP</span><span><i style="background:' + KCOL.concours + '"></i>Concours</span><span><i style="background:' + KCOL.absent + '"></i>Pas dispo</span><span><i style="background:' + KCOL.emmy + '"></i>' + esc(ctx.ownerName) + '</span></div><div class="dpx-days">';
+    for (let d = 1; d <= n; d++) {
+      const ds = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"), wd = pd(ds).getDay();
+      const its = (byDay[ds] || []).sort((a, b) => (a.heure || "99").localeCompare(b.heure || "99") || a.who.localeCompare(b.who));
+      const nDP = new Set(its.filter(x => x.type !== "absent").map(x => x.who)).size;
+      h += '<div class="dpx-day' + (wd === 0 || wd === 6 ? ' we' : '') + (ds === T ? ' today' : '') + (ds < T ? ' past' : '') + '" data-day="' + ds + '"><div class="dpx-d">' + JOURS[wd] + '<b>' + d + '</b></div><div class="dpx-list">' +
+        its.map(x => '<button class="dpx-it" style="--k:' + KCOL[x.type] + '" data-it="' + esc(x.id) + '"><b>' + esc(x.who) + '</b> · ' + esc(label(x)) + (x.heure || x.note ? '<small>' + esc([x.heure, x.note].filter(Boolean).join(" · ")) + '</small>' : '') + '</button>').join("") +
+        (agDay[ds] || []).map(x => '<div class="dpx-it ro" style="--k:' + KCOL.emmy + '">' + esc(ctx.ownerName) + ' · ' + esc(x.t) + (x.h ? '<small>' + esc(x.h) + '</small>' : '') + '</div>').join("") +
+        (nDP > 1 ? '<span class="dpx-warn">⚠ ' + nDP + ' personnes ce jour-là</span>' : '') +
+        (!its.length && !(agDay[ds] || []).length ? '<span class="dpx-empty">Libre</span>' : '') +
+        '</div><button class="dpx-add" data-add="' + ds + '" aria-label="Ajouter le ' + d + '">+</button></div>';
+    }
+    box.innerHTML = '<div class="dpx">' + h + '</div></div>';
+    box.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { const d = new Date(y, m - 1 + +b.dataset.mv, 1); month = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); render(); });
+    box.querySelectorAll("[data-me]").forEach(b => b.onclick = () => { ctx.setMe(b.dataset.me); render(); });
+    box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => edit(null, b.dataset.add));
+    box.querySelectorAll("[data-it]").forEach(b => b.onclick = () => edit(ctx.core.list().find(x => x.id === b.dataset.it)));
+    const t = box.querySelector(".dpx-day.today"); if (t && !render.done) { render.done = true; setTimeout(() => t.scrollIntoView({block:"center"}), 50); }
+  }
+  function edit(x, date){
+    const people = ctx.owner ? names().concat([ctx.ownerName]) : names();
+    if (!x && !ctx.owner && !who()) { ctx.toast("Touchez d'abord votre prénom en haut"); return; }
+    const it = x ? Object.assign({quoi:[]}, x) : {id:uid(), date, who:ctx.owner ? (names()[0] || ctx.ownerName) : who(), type:"dp", quoi:[], heure:"", note:"", lieu:"", epreuve:""};
+    let rep = "";
+    const draw = () => {
+      ov.querySelector(".dpx-sh").innerHTML = '<h3>' + (x ? 'Modifier' : 'Ajouter') + '</h3><p class="dpx-sub">' + esc(pd(it.date).toLocaleDateString("fr-FR", {weekday:"long", day:"numeric", month:"long", year:"numeric"})) + '</p>' +
+        '<span class="dpx-lb">Qui</span><div class="dpx-row">' + people.map(p => '<button class="dpx-chip' + (it.who === p ? ' on' : '') + '" data-who="' + esc(p) + '">' + esc(p) + '</button>').join("") + '</div>' +
+        '<span class="dpx-lb">Quoi</span><div class="dpx-row">' + TYPES.map(([k, l]) => '<button class="dpx-chip' + (it.type === k ? ' on' : '') + '" data-ty="' + k + '">' + l + '</button>').join("") + '</div>' +
+        (it.type === "dp" ? '<span class="dpx-lb">Travail prévu (plusieurs possibles)</span><div class="dpx-row">' + QUOI.map(q => '<button class="dpx-chip' + (it.quoi.includes(q) ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(q) + '</button>').join("") + '</div>' : '') +
+        (it.type === "concours" ? '<div class="dpx-2"><div><span class="dpx-lb">Lieu</span><input class="dpx-in" id="dpx-lieu" value="' + esc(it.lieu) + '" placeholder="Ex. Megève"></div><div><span class="dpx-lb">Épreuve</span><input class="dpx-in" id="dpx-ep" value="' + esc(it.epreuve) + '" placeholder="Ex. Club 2"></div></div>' : '') +
+        '<div class="dpx-2"><div><span class="dpx-lb">Date</span><input class="dpx-in" type="date" id="dpx-date" value="' + esc(it.date) + '"></div><div><span class="dpx-lb">Heure (facultatif)</span><input class="dpx-in" type="time" id="dpx-h" step="900" value="' + esc(it.heure) + '"></div></div>' +
+        '<span class="dpx-lb">Remarque (facultatif)</span><input class="dpx-in" id="dpx-note" value="' + esc(it.note) + '" placeholder="Ex. vient avec une copine, travail des transitions…">' +
+        (!x ? '<span class="dpx-lb">Répéter chaque semaine jusqu\'au (facultatif)</span><input class="dpx-in" type="date" id="dpx-rep" value="' + esc(rep) + '">' : '') +
+        '<button class="dpx-btn" id="dpx-ok">Enregistrer</button>' + (x ? '<button class="dpx-btn del" id="dpx-del">Supprimer</button>' : '') + '<button class="dpx-btn gh" data-x>Annuler</button>';
+      const keep = () => { it.date = ov.querySelector("#dpx-date").value || it.date; it.heure = ov.querySelector("#dpx-h").value; it.note = ov.querySelector("#dpx-note").value.trim();
+        if (ov.querySelector("#dpx-lieu")) { it.lieu = ov.querySelector("#dpx-lieu").value.trim(); it.epreuve = ov.querySelector("#dpx-ep").value.trim(); }
+        if (ov.querySelector("#dpx-rep")) rep = ov.querySelector("#dpx-rep").value; };
+      ov.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { keep(); it.who = b.dataset.who; draw(); });
+      ov.querySelectorAll("[data-ty]").forEach(b => b.onclick = () => { keep(); it.type = b.dataset.ty; draw(); });
+      ov.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { keep(); const q = b.dataset.q; it.quoi = it.quoi.includes(q) ? it.quoi.filter(v => v !== q) : it.quoi.concat([q]); draw(); });
+      ov.querySelector("#dpx-ok").onclick = () => {
+        keep(); if (!it.who) { ctx.toast("Choisissez qui"); return; }
+        const clean = (o) => { if (o.type !== "dp") o.quoi = []; if (o.type !== "concours") { delete o.lieu; delete o.epreuve; } return o; };
+        ctx.core.save(clean(Object.assign({}, it)));
+        if (!x && rep && rep > it.date) { let d = addD(it.date, 7), k = 0; while (d <= rep && k++ < 60) { ctx.core.save(clean(Object.assign({}, it, {id:uid(), date:d}))); d = addD(d, 7); } }
+        ov.remove(); ctx.toast("Enregistré, visible par tout le monde dans quelques secondes");
+      };
+      if (ov.querySelector("#dpx-del")) ov.querySelector("#dpx-del").onclick = () => { ctx.core.save(Object.assign({}, x, {del:true})); ov.remove(); ctx.toast("Supprimé"); };
+    };
+    const ov = sheet(""); draw();
+  }
+  ctx.core.on(render); render(); ctx.core.start();
+  return {render, destroy(){ ctx.core.off(render); }};
+}
+window.EBDP_UI = {mount};
+})();
+
+</script>
+
+<script>
+(function(){
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const toast = (t) => { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+  const q = new URLSearchParams(location.hash.slice(1)), rt = q.get("k"), cid = q.get("c"), KEY = (window.EB_DP_CONFIG || {}).key;
+  if (!rt || !cid || !KEY) { document.getElementById("plan").innerHTML = '<p class="msg">Ce lien est incomplet. Demandez à Emmy de vous le renvoyer.</p>'; return; }
+  const core = window.EBDP_CORE.client(KEY, rt, cid);
+  let fiche = null;
+  const LSK = "ebv-dp-me-" + cid;
+  const me = () => { try { return localStorage.getItem(LSK) || ""; } catch(e){ return ""; } };
+  const setMe = (n) => { try { localStorage.setItem(LSK, n); } catch(e){} };
+  function head(){
+    if (!fiche) return;
+    document.title = "Planning DP · " + fiche.name;
+    document.getElementById("head").innerHTML = '<div class="hero"><div class="ph"' + (fiche.photo ? ' style="background-image:url(' + fiche.photo + ')"' : '') + '></div><div><h1>' + esc(fiche.name) + '</h1><p class="info">' + esc(fiche.info || "") + '</p></div></div>' +
+      (fiche.desc ? '<details><summary>À savoir sur ' + esc(fiche.name) + '</summary><p class="desc" style="margin-top:8px">' + esc(fiche.desc) + '</p></details>' : '');
+  }
+  let ui = null;
+  async function loadFiche(){
+    try { const f = await core.fiche(); if (f) { fiche = f; head(); if (ui) ui.render(); } }
+    catch (e) { if (e.auth) document.getElementById("plan").innerHTML = '<p class="msg">Ce lien n\'est plus valable. Demandez à Emmy de vous en envoyer un nouveau.</p>'; }
+  }
+  loadFiche().then(() => {
+    if (!fiche && !document.querySelector("#plan .msg")) return;
+    if (document.querySelector("#plan .msg") && /plus valable/.test(document.getElementById("plan").textContent)) return;
+    ui = window.EBDP_UI.mount(document.getElementById("plan"), {core, fiche:() => fiche, owner:false, ownerName:(fiche && fiche.owner) || "Emmy", me, setMe, toast});
+  });
+  setInterval(() => { if (document.visibilityState === "visible") loadFiche(); }, 60000);
+})();
+</script>
+</body>
+</html>
