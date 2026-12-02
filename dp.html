@@ -45,15 +45,18 @@ const LS = {get(k){ try { return localStorage.getItem(k); } catch(e){ return nul
 
 /* Connexion d'Elo au dossier DP (une seule fois) : code PKCE, sans secret */
 async function authStart(key){
+  /* même lien tant que le code n'a pas été validé (sinon le code ne correspondrait plus) */
+  const old = LS.get("ebv-dp-url"); if (old && LS.get("ebv-dp-pkce") && old.indexOf("client_id=" + key + "&") > 0) return old;
   const v = b64u(crypto.getRandomValues(new Uint8Array(48)));
   const ch = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
   LS.set("ebv-dp-pkce", v);
-  return "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({client_id:key, response_type:"code", code_challenge:ch, code_challenge_method:"S256", token_access_type:"offline"});
+  const u = "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({client_id:key, response_type:"code", code_challenge:ch, code_challenge_method:"S256", token_access_type:"offline"});
+  LS.set("ebv-dp-url", u); return u;
 }
 async function authFinish(key, code){
   const r = await fetch("https://api.dropboxapi.com/oauth2/token", {method:"POST", body:new URLSearchParams({grant_type:"authorization_code", code:code.trim(), client_id:key, code_verifier:LS.get("ebv-dp-pkce") || ""})});
   if (!r.ok) throw new Error("Code refusé par Dropbox");
-  LS.set("ebv-dp-pkce", null);
+  LS.set("ebv-dp-pkce", null); LS.set("ebv-dp-url", null);
   return (await r.json()).refresh_token;
 }
 

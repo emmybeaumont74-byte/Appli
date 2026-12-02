@@ -4825,15 +4825,18 @@ const LS = {get(k){ try { return localStorage.getItem(k); } catch(e){ return nul
 
 /* Connexion d'Elo au dossier DP (une seule fois) : code PKCE, sans secret */
 async function authStart(key){
+  /* même lien tant que le code n'a pas été validé (sinon le code ne correspondrait plus) */
+  const old = LS.get("ebv-dp-url"); if (old && LS.get("ebv-dp-pkce") && old.indexOf("client_id=" + key + "&") > 0) return old;
   const v = b64u(crypto.getRandomValues(new Uint8Array(48)));
   const ch = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
   LS.set("ebv-dp-pkce", v);
-  return "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({client_id:key, response_type:"code", code_challenge:ch, code_challenge_method:"S256", token_access_type:"offline"});
+  const u = "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({client_id:key, response_type:"code", code_challenge:ch, code_challenge_method:"S256", token_access_type:"offline"});
+  LS.set("ebv-dp-url", u); return u;
 }
 async function authFinish(key, code){
   const r = await fetch("https://api.dropboxapi.com/oauth2/token", {method:"POST", body:new URLSearchParams({grant_type:"authorization_code", code:code.trim(), client_id:key, code_verifier:LS.get("ebv-dp-pkce") || ""})});
   if (!r.ok) throw new Error("Code refusé par Dropbox");
-  LS.set("ebv-dp-pkce", null);
+  LS.set("ebv-dp-pkce", null); LS.set("ebv-dp-url", null);
   return (await r.json()).refresh_token;
 }
 
@@ -5114,7 +5117,7 @@ function panel(h){
     return '<div class="dpe-card"><p>Un planning sur l\'année que vous partagez avec les DP de ' + esc(h.name) + ' par un simple lien. Elles y notent leurs jours, ce qu\'elles font et leurs concours, et tout le monde voit les changements en quelques secondes.</p>' +
       '<p>Elles ne voient que ce cheval : sa photo, son descriptif, ce planning et vos séances et soins prévus sur lui. Jamais la compta, les prix ni les autres chevaux.</p>' +
       (rt ? '<button class="btn" id="dpe-on">Activer le planning DP</button>'
-          : '<a class="btn" id="dpe-auth" href="#" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">1. Autoriser l\'espace DP dans Dropbox</a><p class="c-hint" style="margin:8px 0 0">Dropbox s\'ouvre. Touchez « Autoriser » : un code s\'affiche dans un cadre (« Entrez ce code dans EB Valo DP »). Touchez « Copier » à côté du code, puis revenez ici.</p><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
+          : '<a class="btn" id="dpe-auth" href="#" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">1. Autoriser l\'espace DP dans Dropbox</a><p class="c-hint" style="margin:8px 0 0">Dropbox s\'ouvre. Touchez « Autoriser » : un code s\'affiche dans un cadre (« Entrez ce code dans EB Valo DP »). Touchez « Copier » à côté du code, puis revenez ici.</p><p class="c-hint" style="margin:8px 0 0">Rien ne s\'ouvre ? <a href="#" id="dpe-copy" style="color:var(--gold-light)">Copiez ce lien</a> et collez-le dans la barre d\'adresse de Safari.</p><div class="field" style="margin-top:10px"><label for="dpe-code">2. Collez ici le code donné par Dropbox</label><input id="dpe-code" autocomplete="off" autocapitalize="off"></div><button class="btn" id="dpe-code-ok">Valider</button>') + '</div>';
   }
   const d = h.dp;
   return '<div class="dpe-card"><div class="sub-label" style="margin-top:0">Les DP</div><div class="dpe-names">' + (d.dps || []).map((n, k) => '<span>' + esc(n) + '<button data-dpdel="' + k + '" aria-label="Retirer">×</button></span>').join("") + '</div>' +
@@ -5127,7 +5130,8 @@ let ui = null;
 function bind(h, rerender){
   if (ui) { ui.destroy(); ui = null; }
   if ($("dpe-on")) $("dpe-on").onclick = () => { h.dp = {rt:anyRt(), cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); };
-  if ($("dpe-auth")) { const a = $("dpe-auth"); window.EBDP_CORE.authStart(KEY).then(u => { a.href = u; }); a.onclick = (ev) => { if (a.getAttribute("href") === "#") { ev.preventDefault(); P.toast("Un instant, puis touchez à nouveau"); } }; }
+  if ($("dpe-auth")) { const a = $("dpe-auth"); window.EBDP_CORE.authStart(KEY).then(u => { a.href = u; }); a.onclick = (ev) => { if (a.getAttribute("href") === "#") { ev.preventDefault(); P.toast("Un instant, puis touchez à nouveau"); } };
+    $("dpe-copy").onclick = async (ev) => { ev.preventDefault(); const u = await window.EBDP_CORE.authStart(KEY); try { await navigator.clipboard.writeText(u); P.toast("Lien copié : collez-le dans Safari"); } catch (e) { prompt("Copiez ce lien et collez-le dans Safari :", u); } }; }
   if ($("dpe-code-ok")) $("dpe-code-ok").onclick = async () => {
     const c = $("dpe-code").value.trim(); if (!c) { P.toast("Collez le code donné par Dropbox"); return; }
     try { const rt = await window.EBDP_CORE.authFinish(KEY, c); h.dp = {rt, cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); P.toast("Planning DP activé"); }
