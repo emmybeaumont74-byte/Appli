@@ -138,6 +138,7 @@ function client(key, rt, cid){
     on(f){ listeners.push(f); }, off(f){ listeners = listeners.filter(x => x !== f); },
     get state(){ return state; }, get pending(){ return Object.keys(pend).length; },
     async fiche(){ return (await get(FICHE)).json; },
+    async ficheRev(){ const m = await meta(FICHE); return m ? m.rev : ""; },
     async publish(obj){ return put(FICHE, obj, null); },
     async publishRaw(path, obj){ return put(path, obj, null); },
     async revoke(){ try { await call("https://api.dropboxapi.com/2/auth/token/revoke", {method:"POST"}); } catch(e){} }
@@ -314,7 +315,9 @@ window.EBDP_UI = {mount};
     if (document.querySelector("#plan .msg") && /plus valable/.test(document.getElementById("plan").textContent)) return;
     ui = window.EBDP_UI.mount(document.getElementById("plan"), {core, fiche:() => fiche, owner:false, ownerName:(fiche && fiche.owner) || "Emmy", me, setMe, toast});
   });
-  setInterval(() => { if (document.visibilityState === "visible") loadFiche(); }, 60000);
+  /* les séances d'Emmy arrivent en quelques secondes : on regarde si la fiche a changé, sans la retélécharger pour rien */
+  let fRev = "";
+  setInterval(async () => { if (document.visibilityState !== "visible") return; try { const r = await core.ficheRev(); if (r && r !== fRev) { fRev = r; loadFiche(); } } catch(e){} }, 5000);
 })();
 </script>
 </body>

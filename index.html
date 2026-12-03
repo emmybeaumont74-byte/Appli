@@ -4945,6 +4945,7 @@ function client(key, rt, cid){
     on(f){ listeners.push(f); }, off(f){ listeners = listeners.filter(x => x !== f); },
     get state(){ return state; }, get pending(){ return Object.keys(pend).length; },
     async fiche(){ return (await get(FICHE)).json; },
+    async ficheRev(){ const m = await meta(FICHE); return m ? m.rev : ""; },
     async publish(obj){ return put(FICHE, obj, null); },
     async publishRaw(path, obj){ return put(path, obj, null); },
     async revoke(){ try { await call("https://api.dropboxapi.com/2/auth/token/revoke", {method:"POST"}); } catch(e){} }
@@ -5120,11 +5121,16 @@ const linkOf = (h) => BASE + "dp.html#c=" + h.dp.cid + "&k=" + encodeURIComponen
 
 /* ---- Fiche publiée pour les DP (rien d'autre que ce cheval : pas de compta, pas de prix, pas de propriétaire) ---- */
 function small(src){ return new Promise((ok) => { if (!src) return ok(""); const i = new Image(); i.onload = () => { const k = Math.min(1, 640 / i.width), c = document.createElement("canvas"); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", .8)); }; i.onerror = () => ok(""); i.src = src; }); }
-async function ficheOf(h){
+/* Ce qui est au planning d'Elo pour ce cheval (séances, cours, soins, concours) : repris tel quel dans le planning DP */
+function agendaOf(h){
   const T = P.todayISO(), from = P.addDays(T, -60), to = P.addDays(T, 400);
-  const lab = (e) => e.kind === "cours" ? "Cours" : e.kind === "soin" ? "Soin · " + e.path[0] : e.kind === "seance" ? (e.path[0] === "Concours" ? "Concours" + (e.path[1] ? " · " + e.path[1] : "") : "Séance · " + e.path[0]) : "";
-  const agenda = P.added.filter(e => e.horse === h.name && ["seance", "cours", "soin"].includes(e.kind) && e.date >= from && e.date <= to)
-    .map(e => ({date:e.date, t:lab(e), h:e.time || ""})).sort((a, b) => (a.date + a.h).localeCompare(b.date + b.h));
+  const who = (e) => e.cav && !/^moi$/i.test(String(e.cav).trim()) ? " (" + String(e.cav).trim() + ")" : "";
+  const lab = (e) => e.kind === "cours" ? "Cours" + (e.rider ? " · " + e.rider : "") : e.kind === "soin" ? "Soin · " + e.path.join(" › ") : e.kind === "seance" ? (e.path[0] === "Concours" ? "Concours" + (e.path[1] ? " · " + e.path.slice(1).join(" › ") : "") : "Séance · " + e.path.join(" › ")) + who(e) : "";
+  return P.added.filter(e => e.horse === h.name && ["seance", "cours", "soin"].includes(e.kind) && e.date >= from && e.date <= to)
+    .map(e => ({date:e.date, t:lab(e) + (e.done ? " ✓" : ""), h:e.time || ""})).sort((a, b) => (a.date + a.h).localeCompare(b.date + b.h));
+}
+async function ficheOf(h){
+  const agenda = agendaOf(h);
   const age = h.naissance ? (new Date().getFullYear() - +String(h.naissance).slice(0, 4)) + " ans" : "";
   return {v:1, name:h.name, info:[h.sexe, age, h.race, h.robe].filter(Boolean).join(" · "), desc:h.dp.desc != null ? h.dp.desc : "", photo:await small(h.photos && h.photos[0]), dps:h.dp.dps || [], owner:OWNER, agenda};
 }
@@ -5136,6 +5142,12 @@ async function publish(h, force){
   try { await coreOf(h).publish(f); lastPub[h.dp.cid] = s; } catch (e) {}
 }
 setInterval(() => { if (document.visibilityState === "visible") P.HORSES.filter(h => h.dp && h.dp.rt).forEach(h => publish(h)); }, 30000);
+/* Dès qu'Elo ajoute, modifie ou supprime une séance de ce cheval : l'onglet DP et la page des DP suivent en quelques secondes */
+const lastAg = {};
+setInterval(() => {
+  if (document.visibilityState !== "visible") return;
+  P.HORSES.filter(h => h.dp && h.dp.rt).forEach(h => { const a = JSON.stringify(agendaOf(h)); if (lastAg[h.dp.cid] !== a) { const first = lastAg[h.dp.cid] == null; lastAg[h.dp.cid] = a; if (!first) publish(h); if (ui && uiHorse === h) ui.render(); } });
+}, 2000);
 
 /* ---- Onglet ---- */
 function panel(h){
@@ -5168,7 +5180,7 @@ function adopt(){
   })();
   return adopting;
 }
-let ui = null;
+let ui = null, uiHorse = null;
 function bind(h, rerender){
   if (ui) { ui.destroy(); ui = null; }
   if ($("dpe-on")) $("dpe-on").onclick = () => { h.dp = {rt:anyRt(), cid:rid(), dps:[], desc:""}; rerender(); publish(h, true); };
@@ -5202,7 +5214,8 @@ function bind(h, rerender){
     rerender(); publish(h, true); P.toast("Nouveau lien prêt : renvoyez-le aux DP");
   };
   publish(h);
-  ui = window.EBDP_UI.mount($("dpe-plan"), {core:coreOf(h), fiche:() => ({dps:d.dps, agenda:[]}), owner:true, ownerName:OWNER, me:() => OWNER, setMe(){}, toast:P.toast});
+  uiHorse = h;
+  ui = window.EBDP_UI.mount($("dpe-plan"), {core:coreOf(h), fiche:() => ({dps:d.dps, agenda:agendaOf(h)}), owner:true, ownerName:OWNER, me:() => OWNER, setMe(){}, toast:P.toast});
 }
 window.EBDPE = {panel, bind, publish};
 })();
