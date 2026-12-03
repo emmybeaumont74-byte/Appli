@@ -3375,6 +3375,7 @@ function scanStart(){
     '<button class="btn ghost" data-close>Annuler</button>');
   const go = (inp) => { const f = inp.files[0]; if (f) scanRead(f); };
   $("sc-cam").onchange = () => go($("sc-cam")); $("sc-lib").onchange = () => go($("sc-lib"));
+  if (window.EBLOT) window.EBLOT.hook();
 }
 function scanRead(file){
   const att = fileAtt(file), isImg = /^image\//.test(file.type);
@@ -5277,6 +5278,9 @@ async function read(file, ctx){
   const u = res.usage || {}, cost = ((u.input_tokens || 0) * 0.10 + (u.output_tokens || 0) * 0.50) / 1e6; /* en dollars */
   return {data:j, cost};
 }
+/* Facture émise par l'écurie elle-même ? (alors c'est une recette, et le nom utile est celui du client) */
+function isOwn(fournisseur){ const me = String((window.EB_ISSUER || {}).nom || "").trim().toUpperCase(), fo = String(fournisseur || "").trim().toUpperCase();
+  return !!fo && (/EB VALO/.test(fo) || (me.length > 3 && fo.length > 3 && (fo.includes(me) || me.includes(fo)))); }
 const centimes = (usd) => { const c = usd * 0.95 * 100; return c < 0.1 ? "moins d'un dixième de centime" : c.toFixed(2).replace(".", ",") + " centime" + (c >= 2 ? "s" : ""); };
 
 /* Appelé quand une facture est ajoutée par « + Facture » (compta) */
@@ -5294,8 +5298,7 @@ async function auto(file){
     if (/^\d{4}-\d{2}-\d{2}$/.test(d.date)) put("ln-date", d.date, (v) => !v || v === T);
     put("ln-piece", (d.numero || "").trim());
     /* Facture émise par l'écurie elle-même (vente, pension…) : c'est une recette, le nom à retenir est celui du client */
-    const me = String((window.EB_ISSUER || {}).nom || "").trim().toUpperCase(), fo = String(d.fournisseur || "").trim().toUpperCase();
-    const own = fo && (/EB VALO/.test(fo) || (me.length > 3 && fo.length > 3 && (fo.includes(me) || me.includes(fo))));
+    const own = isOwn(d.fournisseur);
     if (own) { const chip = document.querySelector('#sheet-body .pick[data-name="lk"] .chip[data-v="rec"]'); if (chip && !chip.classList.contains("on")) chip.click(); }
     put("ln-tiers", ((own ? d.client : d.fournisseur) || "").trim());
     const m = parseFloat(String(d.montant_ttc || "").replace(",", ".").replace(/[^\d.]/g, "")); if (m > 0) put("ln-mt", String(Math.round(m * 100) / 100));
@@ -5327,7 +5330,7 @@ function bindSettings(){
     catch (e) { $("ia-on").textContent = "Activer la lecture"; P.toast(e && e.status === 401 ? "Clé refusée : vérifiez-la" : "Vérification impossible (réseau ?)", 3500); }
   };
 }
-window.EBIA = {auto, read, settingsHTML, bindSettings, hasKey:() => !!getKey()};
+window.EBIA = {auto, read, isOwn, centimes, settingsHTML, bindSettings, hasKey:() => !!getKey()};
 })();
 
 </script>
@@ -5464,12 +5467,16 @@ function candidates(f){
 }
 const form = () => { const g = (id) => $(id) ? $(id).value.trim() : ""; return {date:g("ln-date"), piece:g("ln-piece"), tiers:g("ln-tiers"), nature:g("ln-nature"), montant:g("ln-mt"), mode:g("ln-mode"), datePaie:g("ln-dp"), obs:g("ln-obs"), cheval:g("ln-h")}; };
 
-function complete(c, f, att){
+function fill(c, f, att){
   const l = c.l, out = {date:c.ld || f.date, piece:l.piece ?? "", tiers:l.tiers ?? "", nature:l.nature ?? "", montant:String(num(l.montant)), mode:l.mode ?? "", datePaie:typeof l.datePaie === "number" ? iso(l.datePaie) : (l.datePaie ?? ""), obs:l.obs ?? ""};
   const added = [];
   [["piece", "le numéro de facture"], ["tiers", c.kind === "rec" ? "le client" : "le fournisseur"], ["mode", "le mode de paiement"]].forEach(([k, n]) => { if (empty(out[k]) && !empty(f[k])) { out[k] = f[k]; added.push(n); } });
   if (c.kind === "dep" && empty(out.datePaie) && !empty(f.datePaie)) { out.datePaie = f.datePaie; added.push("la date de paiement"); }
   C.updateLine(c.kind, l.r, out, att);
+  return {added, date:out.date};
+}
+function complete(c, f, att){
+  const {added, date} = fill(c, f, att), out = {date};
   P.closeSheet(); window.EBM && window.EBM.goto(out.date.slice(0, 7)); window.EBC.show();
   P.toast("Ligne complétée : facture jointe" + (added.length ? ", " + added.join(", ") + " ajouté" + (added.length > 1 ? "s" : "") : "") + ". Rien d'autre n'a changé.", 4500);
 }
@@ -5492,7 +5499,133 @@ function watch(att){
   check(); window.EBMATCH.recheck = check;
   return check;
 }
-window.EBMATCH = {watch, candidates};
+window.EBMATCH = {watch, candidates, fill};
+})();
+
+</script>
+<script>
+/* ======== Plusieurs factures d'un coup : chacune est lue, puis rattachée à sa ligne du tableau ========
+   Rattachement sûr = une seule ligne possible (même montant, sans pièce, date proche ou même nom / numéro).
+   Elo valide le récap avant que quoi que ce soit change dans le tableau. */
+(function(){
+const C = window.EBC_CORE, P = window.EBP, esc = P.esc, $ = (id) => document.getElementById(id);
+const css = document.createElement("style");
+css.textContent = `.lot-it{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.lot-th{width:44px;height:56px;border-radius:8px;background:#fff center/cover no-repeat;display:grid;place-items:center;font-size:20px;cursor:pointer;border:1px solid var(--line)}
+.lot-it b{font-size:13px;display:block}.lot-it small{display:block;color:var(--muted);font-size:12px;margin:2px 0 6px}
+.lot-it select{width:100%;font:inherit;font-size:13px;padding:8px;border-radius:10px;background:var(--card2);color:var(--text);border:1px solid var(--line-strong)}
+.lot-ok{color:#9fdc9a}.lot-q{color:#f1d998}.lot-no{color:#f0a08a}
+.lot-bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin:10px 0}.lot-bar i{display:block;height:100%;background:var(--gold);transition:width .3s}
+.lot-sum{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin:6px 0 4px}`;
+document.head.appendChild(css);
+
+const num = (v) => typeof v === "number" ? v : +String(v == null ? "" : v).replace(",", ".").replace(/[^\d.-]/g, "");
+const fr = (i) => i ? i.split("-").reverse().join("/") : "?";
+const lineTxt = (c) => (c.kind === "rec" ? "Recette" : "Dépense") + " du " + fr(c.ld) + " · " + (c.l.nature || "") + (c.l.tiers ? " · " + c.l.tiers : "") + " · " + C.euro(num(c.l.montant));
+let items = [], running = false;
+
+/* Bouton dans « Ajouter une facture » */
+function hook(){
+  const btns = document.querySelector("#sheet-body .scan-btns"); if (!btns || $("sc-multi")) return;
+  const l = document.createElement("label"); l.className = "btn ghost";
+  l.innerHTML = '<input type="file" accept="image/*,application/pdf" multiple id="sc-multi" hidden>Plusieurs factures d\'un coup';
+  btns.appendChild(l);
+  $("sc-multi").onchange = () => { const fs = [...$("sc-multi").files]; if (fs.length) start(fs); };
+}
+
+async function start(files){
+  if (running) { P.toast("Une lecture est déjà en cours"); return; }
+  if (!window.EBIA || !window.EBIA.hasKey()) {
+    P.openSheet('<div class="sh-kind">Comptabilité</div><h3 class="sh-title">Plusieurs factures d\'un coup</h3><p class="sh-sub">Pour ranger les factures toutes seules, l\'appli doit pouvoir les lire : activez d\'abord la lecture automatique (pastille EB, Réglages).</p><button class="btn ghost" data-close>Fermer</button>');
+    return;
+  }
+  running = true;
+  items = files.map(f => ({file:f, att:{name:f.name, type:f.type, url:URL.createObjectURL(f), file:f}, st:"wait"}));
+  let cost = 0, done = 0;
+  const hs = P.HORSES.map(h => h.name), modes = [...new Set(C.lines("dep").concat(C.lines("rec")).map(l => l.mode && String(l.mode).trim()).filter(Boolean))].slice(0, 20);
+  const prog = () => { if (!$("lot-p")) return; $("lot-p").textContent = done + " / " + items.length + " lue" + (done > 1 ? "s" : "") + " · coût jusqu'ici : " + window.EBIA.centimes(cost); $("lot-b").style.width = Math.round(done / items.length * 100) + "%"; };
+  P.openSheet('<div class="sh-kind">Comptabilité</div><h3 class="sh-title">Lecture de ' + items.length + ' facture' + (items.length > 1 ? 's' : '') + '</h3><p class="sh-sub">Rien ne change dans votre tableau tant que vous n\'avez pas validé le récapitulatif. Comptez environ un dixième de centime par photo, un peu plus pour un PDF de plusieurs pages.</p><div class="lot-bar"><i id="lot-b" style="width:0"></i></div><p class="c-hint" id="lot-p"></p><p class="c-hint">Gardez l\'appli ouverte pendant la lecture.</p>');
+  prog();
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const it = items[next++];
+      try { const {data, cost:c} = await window.EBIA.read(it.file, {horses:hs, modes}); cost += c; it.d = data; it.st = "read"; }
+      catch (e) { it.st = "err"; it.err = e && e.status === 401 ? "clé refusée" : e && e.message === "Format non lu" ? "format non lu" : "lecture impossible"; if (e && (e.status === 401 || e.status === 402)) next = items.length; }
+      done++; prog();
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  running = false;
+  match(); recap(cost);
+}
+
+function formOf(d){
+  const own = window.EBIA.isOwn(d.fournisseur);
+  return {own, date:/^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : "", piece:(d.numero || "").trim(), tiers:((own ? d.client : d.fournisseur) || "").trim(), nature:"", montant:String(num(d.montant_ttc) || ""), mode:(d.mode_paiement || "").trim(), datePaie:"", obs:"", cheval:d.cheval || ""};
+}
+function match(){
+  const taken = new Set();
+  items.forEach(it => { if (it.st !== "read") return; it.f = formOf(it.d); it.c = window.EBMATCH.candidates(it.f); });
+  /* d'abord les rattachements évidents, chaque ligne ne servant qu'une fois */
+  const sure = (it) => it.c.length && it.c[0].s >= 75 && (it.c.length === 1 || it.c[0].s - it.c[1].s >= 30);
+  items.filter(it => it.st === "read").sort((a, b) => (b.c[0] ? b.c[0].s : 0) - (a.c[0] ? a.c[0].s : 0)).forEach(it => {
+    const id = (c) => c.kind + ":" + c.l.r;
+    it.c = it.c.filter(c => !taken.has(id(c)));
+    if (sure(it)) { it.pick = 0; it.st = "sure"; taken.add(id(it.c[0])); }
+    else it.st = it.c.length ? "doubt" : "none";
+  });
+}
+function recap(cost){
+  const n = (s) => items.filter(it => it.st === s).length;
+  let h = '<div class="sh-kind">Comptabilité</div><h3 class="sh-title">Récapitulatif</h3>' +
+    '<div class="lot-sum"><span class="lot-ok">✓ ' + n("sure") + ' rattachée' + (n("sure") > 1 ? 's' : '') + '</span><span class="lot-q">? ' + n("doubt") + ' à choisir</span><span class="lot-no">✕ ' + (n("none") + n("err")) + ' sans ligne</span></div>' +
+    '<p class="sh-sub">Vérifiez, changez si besoin, puis validez. Seules les cases vides de la ligne sont complétées (numéro, nom, mode de paiement) et la facture y est jointe. Coût de la lecture : ' + window.EBIA.centimes(cost) + '.</p>';
+  items.forEach((it, i) => {
+    const img = /^image\//.test(it.file.type);
+    const head = it.d ? (fr(it.f.date) + ' · ' + esc(it.f.tiers || "?") + ' · ' + (num(it.f.montant) ? esc(C.euro(num(it.f.montant))) : "montant illisible") + (it.f.piece ? ' · n° ' + esc(it.f.piece) : '')) : esc(it.file.name);
+    const st = it.st === "sure" ? '<span class="lot-ok">Ligne trouvée</span>' : it.st === "doubt" ? '<span class="lot-q">Plusieurs lignes possibles : choisissez</span>' : it.st === "err" ? '<span class="lot-no">Pas lue (' + esc(it.err) + ')</span>' : '<span class="lot-no">Aucune ligne de ce montant sans facture : à saisir ensuite</span>';
+    let sel = '';
+    if (it.c && it.c.length) sel = '<select data-i="' + i + '"><option value="-1"' + (it.st === "doubt" ? ' selected' : '') + '>' + (it.st === "doubt" ? '— Choisir la ligne —' : 'Ne pas rattacher') + '</option>' + it.c.map((c, k) => '<option value="' + k + '"' + (it.pick === k ? ' selected' : '') + '>' + esc(lineTxt(c)) + '</option>').join("") + '</select>';
+    h += '<div class="lot-it"><div class="lot-th" data-v="' + i + '"' + (img ? ' style="background-image:url(' + it.att.url + ')"' : '') + '>' + (img ? '' : '📄') + '</div><div><b>' + head + '</b><small>' + st + '</small>' + sel + '</div></div>';
+  });
+  h += '<button class="btn" id="lot-ok">Valider</button><button class="btn ghost" data-close>Annuler (rien n\'est modifié)</button>';
+  P.openSheet(h);
+  document.querySelectorAll("#sheet-body .lot-th").forEach(t => t.onclick = () => window.EBC.openAtt(items[+t.dataset.v].att));
+  document.querySelectorAll("#sheet-body select[data-i]").forEach(s => s.onchange = () => { items[+s.dataset.i].pick = +s.value >= 0 ? +s.value : undefined; });
+  $("lot-ok").onclick = apply;
+}
+function apply(){
+  const used = new Set(); let ok = 0;
+  items.forEach(it => {
+    if (it.pick == null || !it.c || !it.c[it.pick]) return;
+    const c = it.c[it.pick], o = c.l;
+    /* la ligne a pu bouger depuis la lecture : on la retrouve par son contenu */
+    const sh = C.SH(C.KINDS[c.kind].sheet), l = C.lines(c.kind).find(x => !sh.att[x.r] && x.date === o.date && num(x.montant) === num(o.montant) && x.nature === o.nature && (x.tiers ?? "") === (o.tiers ?? "") && !used.has(c.kind + ":" + x.r));
+    if (!l) return;
+    window.EBMATCH.fill(Object.assign({}, c, {l}), it.f, it.att); used.add(c.kind + ":" + l.r); it.done = true; ok++;
+  });
+  window.EBC.show();
+  const rest = items.filter(it => !it.done);
+  P.toast(ok + " facture" + (ok > 1 ? "s" : "") + " rattachée" + (ok > 1 ? "s" : "") + " à leur ligne", 3500);
+  if (rest.length) leftovers(rest); else P.closeSheet();
+}
+/* Celles qui n'ont pas trouvé de ligne : on les saisit une par une, pré-remplies */
+function leftovers(rest){
+  rest = rest.filter(it => !it.done);
+  if (!rest.length) { P.closeSheet(); return; }
+  let h = '<div class="sh-kind">Comptabilité</div><h3 class="sh-title">' + rest.length + ' facture' + (rest.length > 1 ? 's' : '') + ' sans ligne</h3><p class="sh-sub">Elles ne correspondent à aucune ligne de votre tableau. Touchez-en une pour la saisir (elle sera pré-remplie, à vous la nature), ou laissez-les de côté.</p>';
+  rest.forEach((it, i) => { const img = /^image\//.test(it.file.type);
+    h += '<div class="lot-it"><div class="lot-th" data-v="' + i + '"' + (img ? ' style="background-image:url(' + it.att.url + ')"' : '') + '>' + (img ? '' : '📄') + '</div><div><b>' + (it.f ? fr(it.f.date) + ' · ' + esc(it.f.tiers || "?") + ' · ' + (num(it.f.montant) ? esc(C.euro(num(it.f.montant))) : "?") : esc(it.file.name)) + '</b><small>' + esc(it.file.name) + '</small><button class="cal-pill" data-s="' + i + '">Saisir</button></div></div>'; });
+  h += '<button class="btn ghost" data-close>Terminer</button>';
+  P.openSheet(h);
+  document.querySelectorAll("#sheet-body .lot-th").forEach(t => t.onclick = () => window.EBC.openAtt(rest[+t.dataset.v].att));
+  document.querySelectorAll("#sheet-body [data-s]").forEach(b => b.onclick = () => {
+    const it = rest[+b.dataset.s], f = it.f || {}, pre = {date:f.date || P.todayISO(), piece:f.piece || "", tiers:f.tiers || "", montant:f.montant || "", mode:f.mode || "", cheval:f.cheval || ""};
+    window.EBC.lineSheet(f.own ? "rec" : "dep", null, pre, it.att, {typePick:true, horse:true, title:"Saisir la facture", ok:"Ajouter au tableau", after:() => { it.done = true; setTimeout(() => leftovers(rest), 400); }});
+  });
+}
+window.EBLOT = {hook, start};
 })();
 
 </script>
