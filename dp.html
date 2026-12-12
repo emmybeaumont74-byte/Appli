@@ -212,6 +212,42 @@ function sheet(html){
   document.body.appendChild(ov); return ov;
 }
 
+/* Fiche d'ajout / modification (aussi utilisée depuis le planning d'Elo) */
+function edit(ctx, x, date){
+  const who = () => ctx.me();
+  const names = () => { const f = ctx.fiche() || {}; return (f.dps || []).filter(Boolean); };
+    const people = ctx.owner ? names().concat([ctx.ownerName]) : names();
+    if (!x && !ctx.owner && !who()) { ctx.toast("Touchez d'abord votre prénom en haut"); return; }
+    const it = x ? Object.assign({quoi:[]}, x) : {id:uid(), date, who:ctx.owner ? (names()[0] || ctx.ownerName) : who(), type:"dp", quoi:[], heure:"", note:"", lieu:"", epreuve:""};
+    let rep = "";
+    const draw = () => {
+      ov.querySelector(".dpx-sh").innerHTML = '<h3>' + (x ? 'Modifier' : 'Ajouter') + '</h3><p class="dpx-sub">' + (ctx.horse ? esc(ctx.horse) + ' · ' : '') + esc(pd(it.date).toLocaleDateString("fr-FR", {weekday:"long", day:"numeric", month:"long", year:"numeric"})) + '</p>' +
+        '<span class="dpx-lb">Qui</span><div class="dpx-row">' + people.map(p => '<button class="dpx-chip' + (it.who === p ? ' on' : '') + '" data-who="' + esc(p) + '">' + esc(p) + '</button>').join("") + '</div>' +
+        '<span class="dpx-lb">Quoi</span><div class="dpx-row">' + TYPES.map(([k, l]) => '<button class="dpx-chip' + (it.type === k ? ' on' : '') + '" data-ty="' + k + '">' + l + '</button>').join("") + '</div>' +
+        (it.type === "dp" ? '<span class="dpx-lb">Travail prévu (plusieurs possibles)</span><div class="dpx-row">' + QUOI.map(q => '<button class="dpx-chip' + (it.quoi.includes(q) ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(q) + '</button>').join("") + '</div>' : '') +
+        (it.type === "concours" ? '<div class="dpx-2"><div><span class="dpx-lb">Lieu</span><input class="dpx-in" id="dpx-lieu" value="' + esc(it.lieu) + '" placeholder="Ex. Megève"></div><div><span class="dpx-lb">Épreuve</span><input class="dpx-in" id="dpx-ep" value="' + esc(it.epreuve) + '" placeholder="Ex. Club 2"></div></div>' : '') +
+        '<div class="dpx-2"><div><span class="dpx-lb">Date</span><input class="dpx-in" type="date" id="dpx-date" value="' + esc(it.date) + '"></div><div><span class="dpx-lb">Heure (facultatif)</span><input class="dpx-in" type="time" id="dpx-h" step="900" value="' + esc(it.heure) + '"></div></div>' +
+        '<span class="dpx-lb">Remarque (facultatif)</span><input class="dpx-in" id="dpx-note" value="' + esc(it.note) + '" placeholder="Ex. vient avec une copine, travail des transitions…">' +
+        (!x ? '<span class="dpx-lb">Répéter chaque semaine jusqu\'au (facultatif)</span><input class="dpx-in" type="date" id="dpx-rep" value="' + esc(rep) + '">' : '') +
+        '<button class="dpx-btn" id="dpx-ok">Enregistrer</button>' + (x ? '<button class="dpx-btn del" id="dpx-del">Supprimer</button>' : '') + '<button class="dpx-btn gh" data-x>Annuler</button>';
+      const keep = () => { it.date = ov.querySelector("#dpx-date").value || it.date; it.heure = ov.querySelector("#dpx-h").value; it.note = ov.querySelector("#dpx-note").value.trim();
+        if (ov.querySelector("#dpx-lieu")) { it.lieu = ov.querySelector("#dpx-lieu").value.trim(); it.epreuve = ov.querySelector("#dpx-ep").value.trim(); }
+        if (ov.querySelector("#dpx-rep")) rep = ov.querySelector("#dpx-rep").value; };
+      ov.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { keep(); it.who = b.dataset.who; draw(); });
+      ov.querySelectorAll("[data-ty]").forEach(b => b.onclick = () => { keep(); it.type = b.dataset.ty; draw(); });
+      ov.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { keep(); const q = b.dataset.q; it.quoi = it.quoi.includes(q) ? it.quoi.filter(v => v !== q) : it.quoi.concat([q]); draw(); });
+      ov.querySelector("#dpx-ok").onclick = () => {
+        keep(); if (!it.who) { ctx.toast("Choisissez qui"); return; }
+        const clean = (o) => { if (o.type !== "dp") o.quoi = []; if (o.type !== "concours") { delete o.lieu; delete o.epreuve; } return o; };
+        ctx.core.save(clean(Object.assign({}, it)));
+        if (!x && rep && rep > it.date) { let d = addD(it.date, 7), k = 0; while (d <= rep && k++ < 60) { ctx.core.save(clean(Object.assign({}, it, {id:uid(), date:d}))); d = addD(d, 7); } }
+        ov.remove(); ctx.toast("Enregistré, visible par tout le monde dans quelques secondes");
+      };
+      if (ov.querySelector("#dpx-del")) ov.querySelector("#dpx-del").onclick = () => { ctx.core.save(Object.assign({}, x, {del:true})); ov.remove(); ctx.toast("Supprimé"); };
+    };
+    const ov = sheet(""); draw();
+  }
+
 /* ctx : {core, fiche(), owner:true|false, ownerName:"Emmy", me(), setMe(n), toast(t)} */
 function mount(box, ctx){
   let month = today().slice(0, 7);
@@ -244,46 +280,14 @@ function mount(box, ctx){
     box.innerHTML = '<div class="dpx">' + h + '</div></div>';
     box.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { const d = new Date(y, m - 1 + +b.dataset.mv, 1); month = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); render(); });
     box.querySelectorAll("[data-me]").forEach(b => b.onclick = () => { ctx.setMe(b.dataset.me); render(); });
-    box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => edit(null, b.dataset.add));
-    box.querySelectorAll("[data-it]").forEach(b => b.onclick = () => edit(ctx.core.list().find(x => x.id === b.dataset.it)));
+    box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => edit(ctx, null, b.dataset.add));
+    box.querySelectorAll("[data-it]").forEach(b => b.onclick = () => edit(ctx, ctx.core.list().find(x => x.id === b.dataset.it)));
     const t = box.querySelector(".dpx-day.today"); if (t && !render.done) { render.done = true; setTimeout(() => t.scrollIntoView({block:"center"}), 50); }
-  }
-  function edit(x, date){
-    const people = ctx.owner ? names().concat([ctx.ownerName]) : names();
-    if (!x && !ctx.owner && !who()) { ctx.toast("Touchez d'abord votre prénom en haut"); return; }
-    const it = x ? Object.assign({quoi:[]}, x) : {id:uid(), date, who:ctx.owner ? (names()[0] || ctx.ownerName) : who(), type:"dp", quoi:[], heure:"", note:"", lieu:"", epreuve:""};
-    let rep = "";
-    const draw = () => {
-      ov.querySelector(".dpx-sh").innerHTML = '<h3>' + (x ? 'Modifier' : 'Ajouter') + '</h3><p class="dpx-sub">' + esc(pd(it.date).toLocaleDateString("fr-FR", {weekday:"long", day:"numeric", month:"long", year:"numeric"})) + '</p>' +
-        '<span class="dpx-lb">Qui</span><div class="dpx-row">' + people.map(p => '<button class="dpx-chip' + (it.who === p ? ' on' : '') + '" data-who="' + esc(p) + '">' + esc(p) + '</button>').join("") + '</div>' +
-        '<span class="dpx-lb">Quoi</span><div class="dpx-row">' + TYPES.map(([k, l]) => '<button class="dpx-chip' + (it.type === k ? ' on' : '') + '" data-ty="' + k + '">' + l + '</button>').join("") + '</div>' +
-        (it.type === "dp" ? '<span class="dpx-lb">Travail prévu (plusieurs possibles)</span><div class="dpx-row">' + QUOI.map(q => '<button class="dpx-chip' + (it.quoi.includes(q) ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(q) + '</button>').join("") + '</div>' : '') +
-        (it.type === "concours" ? '<div class="dpx-2"><div><span class="dpx-lb">Lieu</span><input class="dpx-in" id="dpx-lieu" value="' + esc(it.lieu) + '" placeholder="Ex. Megève"></div><div><span class="dpx-lb">Épreuve</span><input class="dpx-in" id="dpx-ep" value="' + esc(it.epreuve) + '" placeholder="Ex. Club 2"></div></div>' : '') +
-        '<div class="dpx-2"><div><span class="dpx-lb">Date</span><input class="dpx-in" type="date" id="dpx-date" value="' + esc(it.date) + '"></div><div><span class="dpx-lb">Heure (facultatif)</span><input class="dpx-in" type="time" id="dpx-h" step="900" value="' + esc(it.heure) + '"></div></div>' +
-        '<span class="dpx-lb">Remarque (facultatif)</span><input class="dpx-in" id="dpx-note" value="' + esc(it.note) + '" placeholder="Ex. vient avec une copine, travail des transitions…">' +
-        (!x ? '<span class="dpx-lb">Répéter chaque semaine jusqu\'au (facultatif)</span><input class="dpx-in" type="date" id="dpx-rep" value="' + esc(rep) + '">' : '') +
-        '<button class="dpx-btn" id="dpx-ok">Enregistrer</button>' + (x ? '<button class="dpx-btn del" id="dpx-del">Supprimer</button>' : '') + '<button class="dpx-btn gh" data-x>Annuler</button>';
-      const keep = () => { it.date = ov.querySelector("#dpx-date").value || it.date; it.heure = ov.querySelector("#dpx-h").value; it.note = ov.querySelector("#dpx-note").value.trim();
-        if (ov.querySelector("#dpx-lieu")) { it.lieu = ov.querySelector("#dpx-lieu").value.trim(); it.epreuve = ov.querySelector("#dpx-ep").value.trim(); }
-        if (ov.querySelector("#dpx-rep")) rep = ov.querySelector("#dpx-rep").value; };
-      ov.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { keep(); it.who = b.dataset.who; draw(); });
-      ov.querySelectorAll("[data-ty]").forEach(b => b.onclick = () => { keep(); it.type = b.dataset.ty; draw(); });
-      ov.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { keep(); const q = b.dataset.q; it.quoi = it.quoi.includes(q) ? it.quoi.filter(v => v !== q) : it.quoi.concat([q]); draw(); });
-      ov.querySelector("#dpx-ok").onclick = () => {
-        keep(); if (!it.who) { ctx.toast("Choisissez qui"); return; }
-        const clean = (o) => { if (o.type !== "dp") o.quoi = []; if (o.type !== "concours") { delete o.lieu; delete o.epreuve; } return o; };
-        ctx.core.save(clean(Object.assign({}, it)));
-        if (!x && rep && rep > it.date) { let d = addD(it.date, 7), k = 0; while (d <= rep && k++ < 60) { ctx.core.save(clean(Object.assign({}, it, {id:uid(), date:d}))); d = addD(d, 7); } }
-        ov.remove(); ctx.toast("Enregistré, visible par tout le monde dans quelques secondes");
-      };
-      if (ov.querySelector("#dpx-del")) ov.querySelector("#dpx-del").onclick = () => { ctx.core.save(Object.assign({}, x, {del:true})); ov.remove(); ctx.toast("Supprimé"); };
-    };
-    const ov = sheet(""); draw();
   }
   ctx.core.on(render); render(); ctx.core.start();
   return {render, destroy(){ ctx.core.off(render); }};
 }
-window.EBDP_UI = {mount};
+window.EBDP_UI = {mount, edit, label:(x) => x.type === "concours" ? "Concours" + (x.lieu ? " · " + x.lieu : "") + (x.epreuve ? " (" + x.epreuve + ")" : "") : x.type === "absent" ? "Pas disponible" : (x.quoi && x.quoi.length ? x.quoi.join(", ") : "DP")};
 })();
 
 </script>
