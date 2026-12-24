@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JwgfPAHfkdnbDxAiTSZzR1EsGONvnQFPtuyLcooajG0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; media-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ebTJ+bMWPWj1NShK4dmqhpsXxeQDXk1kkkT72U7GhtY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; media-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta property="og:title" content="Cheval à vendre · EB Valorisation">
@@ -99,7 +99,7 @@ a{color:var(--gold)}
   const c = d.contact || {}, tel = String(c.tel || "").replace(/[^\d+]/g, ""), mail = /^[^\s@<>"]+@[^\s@<>"]+$/.test(c.email || "") ? c.email : "";
   document.title = d.nom + " · EB Valorisation";
   const txt = encodeURIComponent("Bonjour, je suis intéressé(e) par " + d.nom + ".");
-  const bar = tel || mail ? '<nav class="bar">' + (tel ? '<a href="tel:' + tel + '">Appeler</a><a class="g" href="sms:' + tel + '?&body=' + txt + '">SMS</a>' : '') + (mail ? '<a class="g" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(d.nom) + '&body=' + txt + '">Mail</a>' : '') + '</nav>' : '';
+  const bar = tel || mail ? '<nav class="bar">' + (tel ? '<a href="tel:' + tel + '">Appeler</a><a class="g" href="sms:' + tel + '?&body=' + txt + '">Envoyer un SMS</a>' : '') + (mail ? '<a class="g" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(d.nom) + '&body=' + txt + '">Mail</a>' : '') + '</nav>' : '';
   if (d.vendu) { v.innerHTML = '<div class="msg"><h1>' + esc(d.nom) + '</h1><p>Ce cheval n\'est plus à vendre.<br>Contactez Emmy pour connaître ses autres chevaux.</p></div>' + bar; return; }
   const okImg = (p) => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p || ""), dbx = (u) => /^https:\/\/dl\.dropboxusercontent\.com\//.test(u || "");
   const yt = (l) => (/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/)([\w-]{11})/.exec(l || "") || [])[1];
