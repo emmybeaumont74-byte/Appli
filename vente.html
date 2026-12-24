@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ebTJ+bMWPWj1NShK4dmqhpsXxeQDXk1kkkT72U7GhtY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; media-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta property="og:title" content="Cheval à vendre · EB Valorisation">
+<meta property="og:description" content="Photos, vidéos, niveau et prix.">
+<meta property="og:image" content="https://emmybeaumont74-byte.github.io/Appli/icon-512.png">
+<title>Cheval à vendre · EB Valorisation</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--ink:#211a10;--mut:#73654e;--gold:#96722a;--clair:#ecd394;--line:#dccba8;--fond:#f6f0e5;--noir:#14110c;--serif:"Didot","Bodoni 72","Bodoni MT","Playfair Display",Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--fond);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+img{display:block;width:100%;object-fit:cover}
+.hero{position:relative;background:var(--noir);color:#fff}
+.hero img{height:min(86svh,900px);object-position:center 35%}
+.hero.sans{padding-top:150px}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,11,6,.5),transparent 22%,transparent 48%,rgba(15,11,6,.86));pointer-events:none}
+.brand{position:absolute;z-index:1;top:calc(18px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-family:var(--serif);letter-spacing:.2em;font-size:13px;color:#f7e8c2}
+.tete{position:absolute;z-index:1;left:0;right:0;bottom:0;padding:0 22px 26px;max-width:1160px;margin:0 auto}
+.hero.sans .tete{position:relative}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(54px,15vw,118px);line-height:.98;letter-spacing:-.01em;overflow-wrap:anywhere}
+.tete p{font-size:17px;margin-top:10px;color:#f3ebdc}
+.tete .prix{font-family:var(--serif);font-size:27px;color:var(--clair);margin-top:6px}
+main{max-width:1160px;margin:0 auto;padding:0 22px}
+.intro{max-width:24em;margin:0 auto;padding:52px 0 44px;font-family:var(--serif);font-size:clamp(23px,5.8vw,34px);line-height:1.36;text-align:center;text-wrap:pretty}
+.rub{padding:0 0 46px}
+h2{font-family:var(--serif);font-weight:400;font-size:clamp(32px,8vw,46px);line-height:1.1;margin-bottom:16px}
+.txt{white-space:pre-line;max-width:36em}
+.pts{list-style:none;margin-top:18px;border-top:1px solid var(--line)}
+.pts li{padding:11px 0 11px 30px;border-bottom:1px solid var(--line);position:relative}
+.pts li::before{content:"";position:absolute;left:5px;top:19px;width:12px;height:6px;border-left:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(-45deg)}
+.prof{background:var(--noir);color:#f4ecdc;margin:0 -22px 52px;padding:50px 22px}
+.prof h2{color:var(--clair)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chips span{border:1px solid rgba(236,211,148,.5);border-radius:999px;padding:7px 15px;font-size:15px}
+dl{border-top:1px solid var(--line)}
+dl div{display:flex;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--mut)} dd{text-align:right;overflow-wrap:anywhere}
+.filtres{display:flex;gap:8px;overflow-x:auto;margin:0 -22px 14px;padding:2px 22px;scrollbar-width:none}
+.filtres::-webkit-scrollbar{display:none}
+.filtres button{font:inherit;font-size:15px;flex:none;border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:9px 17px;cursor:pointer}
+.filtres button[aria-pressed=true]{background:var(--noir);border-color:var(--noir);color:var(--clair)}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 -18px}
+.gal button{position:relative;display:block;border:0;padding:0;aspect-ratio:1;background:var(--noir);cursor:pointer;overflow:hidden}
+.gal button[hidden]{display:none}
+.gal img{height:100%}
+.gal i{position:absolute;inset:0;margin:auto;width:44px;height:44px;border-radius:50%;background:rgba(15,11,6,.62);border:1.5px solid #fff}
+.gal i::after{content:"";position:absolute;left:17px;top:12px;border-left:14px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent}
+.gal button:focus-visible,.filtres button:focus-visible{outline:3px solid var(--gold);outline-offset:2px;z-index:1}
+.fin{text-align:center;padding:14px 0 46px}
+.fin p{max-width:30em;margin:0 auto 6px}
+.foot{font-size:13.5px;color:var(--mut);margin-top:22px!important}
+a{color:var(--gold)}
+.bar{position:fixed;z-index:5;left:0;right:0;bottom:0;background:var(--noir);padding:11px 16px calc(11px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
+.bar a{flex:1;max-width:220px;text-align:center;text-decoration:none;font-weight:600;padding:13px 8px;border-radius:12px;background:var(--clair);color:#1a1408}
+.bar a.g{background:none;box-shadow:inset 0 0 0 1px rgba(236,211,148,.55);color:var(--clair);font-weight:400}
+.bar a:focus-visible,.vue button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.vue{position:fixed;inset:0;z-index:9;background:rgba(10,8,5,.96);display:flex;align-items:center;justify-content:center}
+.vue .m{width:100%;height:100%;display:flex;align-items:center;justify-content:center}.vue .m img,.vue .m video{width:100%;height:100%;object-fit:contain;background:none}.vue .m iframe{border:0;width:100%;max-width:1100px;aspect-ratio:16/9}.vue .m a{color:#ecd394;font-size:19px}
+.vue button{position:absolute;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:26px;width:48px;height:48px;border-radius:50%;cursor:pointer}
+.vue .x{top:calc(14px + env(safe-area-inset-top));right:14px}.vue .av{left:12px}.vue .ap{right:12px}
+.msg{padding:120px 24px;text-align:center;color:var(--mut)}
+.msg h1{color:var(--ink);font-size:44px;margin-bottom:12px}
+@media(min-width:860px){
+.hero img{height:min(88vh,980px)}.tete{padding:0 22px 48px}.tete p{font-size:20px}.tete .prix{font-size:34px}
+.intro{padding:92px 0 84px}
+.rub{padding:0 0 84px}
+.gal{grid-template-columns:repeat(4,1fr);gap:8px;margin:0}
+.filtres{margin:0 0 20px;padding:2px 0}
+.textes{display:grid;grid-template-columns:1fr 1fr;gap:0 72px}
+.rub.seul{max-width:760px;margin:0 auto}
+.prof{margin:0 0 96px;padding:72px 64px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="v"><p class="msg">Chargement de la fiche…</p></div>
+<script>
+(async function(){
+  const v = document.getElementById("v"), esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fin = (t, p) => { v.innerHTML = '<div class="msg"><h1>' + t + '</h1><p>' + p + '</p></div>'; };
+  const arr = (x) => Array.isArray(x) ? x : [];
+  addEventListener("hashchange", () => location.reload());
+  const h = location.hash.slice(1);
+  if (!/^scl\/fi\/|^s\//.test(h)) { fin("Lien incomplet", "Rouvrez le lien reçu dans votre message."); return; }
+  let d;
+  try {
+    const r = await fetch("https://dl.dropboxusercontent.com/" + h, {cache:"no-store", referrerPolicy:"no-referrer"});
+    if (!r.ok) { fin("Fiche indisponible", "Ce lien n'est plus actif. Demandez-en un nouveau à Emmy."); return; }
+    d = await r.json(); if (d.type !== "vente") throw 0;
+  } catch (e) { fin("Fiche illisible pour l'instant", "Vérifiez votre connexion puis rechargez la page."); return; }
+  const c = d.contact || {}, tel = String(c.tel || "").replace(/[^\d+]/g, ""), mail = /^[^\s@<>"]+@[^\s@<>"]+$/.test(c.email || "") ? c.email : "";
+  document.title = d.nom + " · EB Valorisation";
+  const txt = encodeURIComponent("Bonjour, je suis intéressé(e) par " + d.nom + ".");
+  const bar = tel || mail ? '<nav class="bar">' + (tel ? '<a href="tel:' + tel + '">Appeler</a><a class="g" href="sms:' + tel + '?&body=' + txt + '">Envoyer un SMS</a>' : '') + (mail ? '<a class="g" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(d.nom) + '&body=' + txt + '">Mail</a>' : '') + '</nav>' : '';
+  if (d.vendu) { v.innerHTML = '<div class="msg"><h1>' + esc(d.nom) + '</h1><p>Ce cheval n\'est plus à vendre.<br>Contactez Emmy pour connaître ses autres chevaux.</p></div>' + bar; return; }
+  const okImg = (p) => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p || ""), dbx = (u) => /^https:\/\/dl\.dropboxusercontent\.com\//.test(u || "");
+  const yt = (l) => (/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/)([\w-]{11})/.exec(l || "") || [])[1];
+  const M = arr(d.medias).filter(m => m.t === "v" ? dbx(m.url) || yt(m.lien) : okImg(m.th)), rubs = [...new Set(M.flatMap(m => arr(m.cats)))], ouverture = okImg(d.photo) ? d.photo : "";
+  const pts = (L) => arr(L).length ? '<ul class="pts">' + L.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : '';
+  const B = arr(d.blocs).slice(), profil = /profil/i, intro = B.length && !B[0].titre && B[0].texte ? B.shift() : null;
+  const ip = intro ? intro.texte.split(/\n\n+/) : [], suite = ip.slice(1).join("\n\n");
+  if (suite) B.unshift({titre:"Son histoire", texte:suite, points:[]});
+  const kv = [["Sexe", d.sexe], ["Âge", d.age], ["Race", d.race], ["Taille", d.taille], ["Robe", d.robe], ["Père", d.pere], ["Mère", d.mere], ["Caractère", arr(d.caractere).join(", ")], ["Santé", arr(d.sante).join(", ")], ["Visible", String(d.lieu || "").replace(/^./, x => x.toUpperCase())]].filter(x => x[1]);
+  const chips = [...new Set(arr(d.profil).concat(arr(d.pour), arr(d.cavalier).map(x => "Cavalier " + String(x).toLowerCase())))];
+  let corps = "", vu = false; const textes = [];
+  const bandeau = (b) => { vu = true; return '<section class="prof"><h2>' + esc(b.titre) + '</h2><p class="txt">' + esc(b.texte) + '</p>' + (chips.length ? '<div class="chips">' + chips.map(x => '<span>' + esc(x) + '</span>').join("") + '</div>' : '') + '</section>'; };
+  B.forEach(b => {
+    if (profil.test(b.titre)) { corps += bandeau(b); return; }
+    textes.push('<section class="rub"><h2>' + esc(b.titre || "Présentation") + '</h2>' + (b.texte ? '<p class="txt">' + esc(b.texte) + '</p>' : '') + pts(b.points) + '</section>');
+  });
+  if (!vu && chips.length) corps += bandeau({titre:"Pour quel profil ?", texte:""});
+  const nbV = M.filter(m => m.t === "v").length, titreG = nbV && nbV < M.length ? "Photos et vidéos" : nbV ? "Vidéos" : "Photos";
+  const gal = M.length ? '<section class="rub"><h2>' + titreG + '</h2>' + (rubs.length ? '<div class="filtres">' + ["Tout"].concat(rubs).map((x, i) => '<button type="button" data-f="' + i + '" aria-pressed="' + (i ? "false" : "true") + '">' + esc(x) + '</button>').join("") + '</div>' : '') +
+    '<div class="gal">' + M.map((m, i) => '<button type="button" data-p="' + i + '" aria-label="' + (m.t === "v" ? "Lire la vidéo" : "Agrandir la photo") + (arr(m.cats).length ? ", " + esc(m.cats.join(", ")) : "") + '">' + (okImg(m.th) ? '<img src="' + m.th + '" alt="">' : '') + (m.t === "v" ? '<i></i>' : '') + '</button>').join("") + '</div></section>' : '';
+  v.innerHTML = '<header class="hero' + (ouverture ? '' : ' sans') + '"><div class="brand">EB VALORISATION</div>' + (ouverture ? '<img src="' + ouverture + '" alt="' + esc(d.nom) + '">' : '') + '<div class="tete"><h1>' + esc(d.nom) + '</h1><p>' + esc([d.age, d.taille, d.robe, d.race].filter(Boolean).join(" · ")) + '</p><p class="prix">' + esc(d.prix) + '</p></div></header>' +
+    '<main>' + (ip[0] ? '<p class="intro">' + esc(ip[0]) + '</p>' : '<div style="height:44px"></div>') + gal + '<div class="textes">' + textes.join("") + '</div>' + corps +
+    '<section class="rub seul"><h2>Sa fiche</h2><dl>' + kv.map(x => '<div><dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd></div>').join("") + '</dl></section>' +
+    '<section class="fin"><h2>Venir voir ' + esc(d.nom) + '</h2><p>Essais possibles sur rendez-vous' + (tel ? ', au <span style="white-space:nowrap">' + esc(c.tel) + '</span>' : '') + '.</p><p class="foot">' + esc(c.nom || "") + (d.maj ? ' · fiche à jour au ' + esc(String(d.maj).split("-").reverse().join("/")) : '') + '</p></section></main>' + bar;
+  /* boutons Obstacle, Balade… : la galerie et le plein écran ne montrent plus que cette rubrique */
+  let vus = M.map((_, i) => i), G = null;
+  v.querySelectorAll("[data-f]").forEach(b => { b.onclick = () => {
+    const x = +b.dataset.f ? rubs[+b.dataset.f - 1] : ""; vus = M.map((_, i) => i).filter(i => !x || arr(M[i].cats).includes(x));
+    v.querySelectorAll("[data-f]").forEach(c => c.setAttribute("aria-pressed", String(c === b))); v.querySelectorAll("[data-p]").forEach(c => { c.hidden = !vus.includes(+c.dataset.p); });
+  }; });
+  let cur = 0, vue = null;
+  const ferme = () => { if (vue) { vue.remove(); vue = null; document.body.style.overflow = ""; } };
+  const contenu = (m) => {
+    if (m.t === "p") return '<img alt="" src="' + (G && okImg(G[m.i]) ? G[m.i] : m.th) + '">';
+    const y = yt(m.lien); if (y) return '<iframe src="https://www.youtube-nocookie.com/embed/' + y + '?autoplay=1" title="Vidéo" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+    return '<video controls autoplay playsinline src="' + esc(m.url) + '"' + (okImg(m.th) ? ' poster="' + m.th + '"' : '') + '></video>';
+  };
+  const montre = (k) => {
+    cur = (k + vus.length) % vus.length;
+    if (!vue) { vue = document.createElement("div"); vue.className = "vue"; vue.setAttribute("role", "dialog"); vue.setAttribute("aria-label", "Photos et vidéos"); vue.innerHTML = '<div class="m"></div><button class="x" aria-label="Fermer">×</button>' + (vus.length > 1 ? '<button class="av" aria-label="Précédent">‹</button><button class="ap" aria-label="Suivant">›</button>' : ''); document.body.appendChild(vue); document.body.style.overflow = "hidden";
+      vue.onclick = (e) => { const c = e.target.className; if (c === "av") montre(cur - 1); else if (c === "ap") montre(cur + 1); else if (c === "x" || c === "m" || c === "vue") ferme(); };
+      let x0 = null; vue.ontouchstart = (e) => { x0 = e.target.tagName === "VIDEO" ? null : e.touches[0].clientX; }; vue.ontouchend = (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50 && vus.length > 1) montre(cur + (dx < 0 ? 1 : -1)); };
+      vue.querySelector(".x").focus(); }
+    vue.querySelector(".m").innerHTML = contenu(M[vus[cur]]);
+    /* vidéo que ce téléphone ne sait pas lire : lien pour l'ouvrir à part */
+    const x = vue.querySelector("video"); if (x) x.onerror = () => { const a = document.createElement("a"); a.href = x.src; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Ouvrir la vidéo"; x.replaceWith(a); };
+  };
+  v.querySelectorAll("[data-p]").forEach(b => { b.onclick = () => montre(vus.indexOf(+b.dataset.p)); });
+  addEventListener("keydown", (e) => { if (!vue) return; if (e.key === "Escape") ferme(); if (e.key === "ArrowLeft") montre(cur - 1); if (e.key === "ArrowRight") montre(cur + 1); });
+  /* photos en grand : chargées une fois la page affichée */
+  if (dbx(d.grand)) try { const r = await fetch(d.grand, {cache:"no-store", referrerPolicy:"no-referrer"}); if (r.ok) { G = arr((await r.json()).photos); if (vue && M[vus[cur]].t === "p") montre(cur); } } catch (e) {}
+})();
+</script>
+</body>
+</html>
