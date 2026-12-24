@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9J45SN25Mdoytu1tY1uMIDUS+JnQGVEV54afS1H1Brg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; media-src https://dl.dropboxusercontent.com https://*.dl.dropboxusercontent.com; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta property="og:title" content="Cheval à vendre · EB Valorisation">
+<meta property="og:description" content="Photos, vidéos, niveau et prix.">
+<meta property="og:image" content="https://emmybeaumont74-byte.github.io/Appli/icon-512.png">
+<title>Cheval à vendre · EB Valorisation</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--ink:#241d12;--mut:#6f6350;--gold:#a07c32;--line:#dfcfae;--card:#17150f;--serif:"Didot","Bodoni 72","Bodoni MT","Playfair Display",Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f4ede2;color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.wrap{max-width:1040px;margin:0 auto}
+.brand{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 16px;font-family:var(--serif);letter-spacing:.14em;font-size:13px;color:var(--gold)}
+.brand img{width:30px;height:30px;border-radius:50%}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.gal img{flex:0 0 100%;width:100%;height:min(72vh,110vw);object-fit:cover;scroll-snap-align:center;background:#e6dac4}
+.gal img.all{object-fit:contain}
+.cnt{text-align:center;font-size:13px;color:var(--mut);padding:8px}
+main{padding:8px 20px 0}
+h1{font-family:var(--serif);font-weight:400;font-size:44px;line-height:1.05}
+.sub{color:var(--mut);margin-top:6px}
+.prix{font-family:var(--serif);font-size:28px;color:var(--gold);margin:12px 0 4px}
+h2{font-family:var(--serif);font-weight:400;font-size:23px;margin:30px 0 10px}
+.txt{white-space:pre-line;max-width:65ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{border:1px solid var(--line);background:#fffaf1;border-radius:999px;padding:7px 14px;font-size:14.5px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px}
+dt{color:var(--mut)} dd{overflow-wrap:anywhere}
+video,iframe{display:block;width:100%;max-height:80vh;border:0;border-radius:14px;background:#000;margin-bottom:12px}
+iframe{aspect-ratio:16/9}
+.cols>div{min-width:0}
+@media(min-width:860px){.cols{display:grid;grid-template-columns:1.4fr 1fr;gap:0 48px}.gal img{flex-basis:auto;width:auto;height:480px;max-width:100%}main{padding:16px 24px 0}.cols>div:last-child{order:2}}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
+.bar a{flex:1;max-width:240px;text-align:center;text-decoration:none;font-weight:600;padding:13px 8px;border-radius:14px;background:linear-gradient(135deg,#f6e3a8,#d4af5f 45%,#e9cf86);color:#1a1408}
+.bar a.g{background:none;border:1px solid #a07c32;color:#f1d998;font-weight:400}
+.msg{padding:70px 24px;text-align:center;color:var(--mut)}
+.msg h1{color:var(--ink);margin-bottom:10px}
+.foot{font-size:13px;color:var(--mut);margin-top:34px}
+a{color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="brand"><img src="icon-192.png" alt="">EB VALORISATION</div><div id="v"><p class="msg">Chargement de la fiche…</p></div></div>
+<script>
+(async function(){
+  const v = document.getElementById("v"), esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fin = (t, p) => { v.innerHTML = '<div class="msg"><h1>' + t + '</h1><p>' + p + '</p></div>'; };
+  const arr = (x) => Array.isArray(x) ? x : [];
+  addEventListener("hashchange", () => location.reload());
+  const h = location.hash.slice(1);
+  if (!/^scl\/fi\/|^s\//.test(h)) { fin("Lien incomplet", "Rouvrez le lien reçu dans votre message."); return; }
+  let d;
+  try {
+    const r = await fetch("https://dl.dropboxusercontent.com/" + h, {cache:"no-store", referrerPolicy:"no-referrer"});
+    if (!r.ok) { fin("Fiche indisponible", "Ce lien n'est plus actif. Demandez-en un nouveau à Emmy."); return; }
+    d = await r.json(); if (d.type !== "vente") throw 0;
+  } catch (e) { fin("Fiche illisible pour l'instant", "Vérifiez votre connexion puis rechargez la page."); return; }
+  const c = d.contact || {}, tel = String(c.tel || "").replace(/[^\d+]/g, ""), mail = /^[^\s@<>"]+@[^\s@<>"]+$/.test(c.email || "") ? c.email : "";
+  document.title = d.nom + " · EB Valorisation";
+  const txt = encodeURIComponent("Bonjour, je suis intéressé(e) par " + d.nom + ".");
+  const bar = tel || mail ? '<nav class="bar">' + (tel ? '<a href="tel:' + tel + '">Appeler</a><a class="g" href="sms:' + tel + '?&body=' + txt + '">SMS</a>' : '') + (mail ? '<a class="g" href="mailto:' + esc(mail) + '?subject=' + encodeURIComponent(d.nom) + '&body=' + txt + '">Mail</a>' : '') + '</nav>' : '';
+  if (d.vendu) { v.innerHTML = '<div class="msg"><h1>' + esc(d.nom) + '</h1><p>Ce cheval n\'est plus à vendre.<br>Contactez Emmy pour connaître ses autres chevaux.</p></div>' + bar; return; }
+  const chips = (t, L) => arr(L).length ? '<h2>' + t + '</h2><div class="chips">' + L.map(x => '<span>' + esc(x) + '</span>').join("") + '</div>' : '';
+  const ph = arr(d.photos).filter(p => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(p));
+  const vid = arr(d.videos).map(x => {
+    const y = /(?:youtu\.be\/|[?&]v=|shorts\/|embed\/)([\w-]{11})/.exec(x.lien || "");
+    if (y) return '<iframe src="https://www.youtube-nocookie.com/embed/' + y[1] + '" title="Vidéo" allowfullscreen loading="lazy"></iframe>';
+    return /^https:\/\/dl\.dropboxusercontent\.com\//.test(x.url || "") ? '<video controls playsinline preload="metadata" src="' + esc(x.url) + '"></video>' : '';
+  }).join("");
+  const kv = [["Sexe", d.sexe], ["Âge", d.age], ["Race", d.race], ["Taille", d.taille], ["Robe", d.robe], ["Père", d.pere], ["Mère", d.mere], ["Visible à", d.lieu]].filter(x => x[1]);
+  v.innerHTML = (ph.length ? '<div class="gal">' + ph.map((p, i) => '<img src="' + p + '" alt="' + esc(d.nom) + ', photo ' + (i + 1) + '">').join("") + '</div>' + (ph.length > 1 ? '<p class="cnt">' + ph.length + ' photos, faites glisser</p>' : '') : '') +
+    '<main><h1>' + esc(d.nom) + '</h1><p class="sub">' + esc([d.sexe, d.age, d.race, d.taille].filter(Boolean).join(" · ")) + '</p><p class="prix">' + esc(d.prix) + '</p><div class="cols"><div>' +
+    (d.texte ? '<h2>Présentation</h2><p class="txt">' + esc(d.texte) + '</p>' : '') + (vid ? '<h2>En vidéo</h2>' + vid : '') + chips("Son niveau", d.sait) + chips("Son caractère", d.caractere) +
+    (d.savoir ? '<h2>À savoir</h2><p class="txt">' + esc(d.savoir) + '</p>' : '') + '</div><div>' +
+    chips("Pour quoi faire", d.pour) + chips("Pour quel cavalier", d.cavalier) + chips("Santé et entretien", d.sante) +
+    '<h2>En bref</h2><dl>' + kv.map(x => '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>').join("") + '</dl></div></div>' +
+    '<p class="foot">' + esc(c.nom || "") + (d.maj ? ' · fiche à jour au ' + esc(String(d.maj).split("-").reverse().join("/")) : '') + '</p></main>' + bar;
+  /* une photo touchée s'affiche en entier */
+  v.querySelectorAll(".gal img").forEach(i => { i.onclick = () => i.classList.toggle("all"); });
+  /* vidéo que ce téléphone ne sait pas lire : lien pour l'ouvrir à part */
+  v.querySelectorAll("video").forEach(x => { x.onerror = () => { const a = document.createElement("a"); a.href = x.src; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Ouvrir la vidéo"; x.replaceWith(a); }; });
+})();
+</script>
+</body>
+</html>
