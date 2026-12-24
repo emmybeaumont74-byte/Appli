@@ -723,6 +723,7 @@
   #page-compta .form-card{border-radius:20px;padding:16px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);color:var(--text)}
   #page-compta .sub-label{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-deep);margin:18px 2px 8px}
   .cp-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  @media(max-width:560px){#cp-seg{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:22px}}
   .cp-acts{display:flex;flex-wrap:wrap;gap:6px}
   .msa-tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}.msa-tot b{font-size:1.5em;color:#b8913f}
   .msa-l{list-style:none;margin:0;padding:0}.msa-l li{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:5px 0;border-top:1px solid rgba(0,0,0,.07);font-size:.92em}.msa-l li span:nth-child(2){opacity:.65}.msa-l i{opacity:.6}
@@ -1046,11 +1047,12 @@
       <button class="add-btn" id="cp-scan"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Facture</button>
     </section>
     <div class="cp-top">
-      <div class="cal-switch" id="cp-seg"><button data-cv="board" class="on">Tableau de bord</button><button data-cv="mois">Par mois</button><button data-cv="sheet">Mon tableau</button></div>
+      <div class="cal-switch" id="cp-seg"><button data-cv="board" class="on">Tableau de bord</button><button data-cv="mois">Par mois</button><button data-cv="sheet">Mon tableau</button><button data-cv="argent">Argent</button></div>
       <div class="cp-acts"><button class="cal-pill" id="cp-newinv" onclick="window.EBFA && window.EBFA.open()">Créer une facture</button><button class="cal-pill" id="cp-addrec">+ Recette</button><button class="cal-pill" id="cp-adddep">+ Dépense</button><button class="cal-pill" id="cp-export">Exporter vers Excel</button></div>
     </div>
     <div id="cp-board"></div>
     <div id="cp-mois" hidden></div>
+    <div id="cp-argent" hidden></div>
     <div id="cp-sheet" hidden>
       <div class="xl-tabs" id="cp-tabs"></div>
       <div class="xl-wrap" id="cp-grid"></div>
@@ -1676,7 +1678,7 @@ function openDetail(id){
   if (evSub(e)) h += '<p class="sh-sub">'+esc(evSub(e))+'</p>';
   if (e.kind === "essai" && e.tel) h += '<p class="sh-sub"><a class="sh-tel" href="tel:'+esc(e.tel.replace(/\s/g,""))+'">Appeler '+esc(e.client)+'</a></p>';
   if (e.kind === "soin" && e.contact != null && CONTACTS[e.contact]) { const c = CONTACTS[e.contact]; h += '<p class="sh-sub"><a class="sh-tel" href="tel:'+esc(c.tel.replace(/\s/g,""))+'">Appeler '+esc(c.nom)+' ('+esc(c.metier.toLowerCase())+')</a></p>'; }
-  if (e.note) h += '<p class="sh-note">« '+esc(e.note)+' »</p>';
+  if (e.note && (e.kind !== "seance" || window.EB_CLIENT || !window.EBPG || !window.EBPG.chips(e))) h += '<p class="sh-note">« '+esc(e.note)+' »</p>';
   if (e.kind === "seance") h += (window.EBPG ? window.EBPG.chips(e) : '') + '<div class="sh-move"><div class="sub-label">Ressenti (repris dans le bilan du mois)</div><div class="field"><label for="d-bien">Ce qui allait</label><input id="d-bien" value="'+esc(e.bien||"")+'" autocomplete="off"></div><div class="field"><label for="d-mal">Ce qui n\'allait pas</label><input id="d-mal" value="'+esc(e.mal||"")+'" autocomplete="off"></div></div>' + (window.EBST ? window.EBST.cavDetail(e) : '');
   if (e.rem && e.rem !== "Aucun") h += '<p class="sh-rem">'+BELL+'Rappel : '+esc(e.rem.toLowerCase())+'</p>';
   if (e.series) h += '<p class="sh-rem">↻ Fait partie d\'une série ('+esc(e.rep.toLowerCase())+')</p>';
@@ -1804,6 +1806,7 @@ function renderHome(){
   const tot = aFaire.reduce((s,e) => s + (+e.tarif||0), 0);
   $("hm-ibadge").textContent = aFaire.length;
   $("hm-inv").innerHTML = aFaire.length ? '<div class="inv-col"><h3>À faire <em>'+tot+' €</em></h3>' + aFaire.slice(0,5).map(e => '<div class="inv" data-id="'+e.id+'"><div><b>Cours · '+esc(e.rider)+'</b><span>'+esc(frDate(e.date)+(e.type?" · "+e.type:""))+'</span></div><div class="amt">'+(e.tarif?esc(e.tarif)+' €':'—')+'<small>À émettre</small></div></div>').join("") + '</div>' : '<p class="hm-empty">Aucune facture à faire.</p>';
+  if (window.EBREL) window.EBREL.home();
   $("st-h").textContent = act.length; $("st-rdv").textContent = today.length;
   $("st-late").textContent = late.length + vacc.filter(v => v.expired).length; $("st-inv").textContent = aFaire.length;
   document.querySelectorAll("#page-home [data-id]").forEach(x => x.onclick = () => openDetail(+x.dataset.id));
@@ -1886,7 +1889,7 @@ async function makePdf(){
   const paper = box.querySelector(".paper"); paper.style.cssText = "max-width:none;width:794px;font-size:13.5px;box-shadow:none;border-radius:0;padding:40px 52px";
   document.body.appendChild(box);
   try {
-    const top0 = paper.getBoundingClientRect().top, cuts = [...paper.querySelectorAll("tr, p, h4, table, .pp-head, .pp-client, .pp-foot, .ivp-split")].map(r => (r.getBoundingClientRect().bottom - top0) * 2).sort((a, b) => a - b);
+    const top0 = paper.getBoundingClientRect().top, cuts = [...paper.querySelectorAll("tr, p, h4, table, .pp-head, .pp-client, .pp-foot, .ivp-split, .bi-b")].filter(r => { if (r.matches(".rp .pp-u, .rp thead tr")) return false; const b = r.closest(".bi-b"); return !b || b === r || b.offsetHeight > 480; }).map(r => (r.getBoundingClientRect().bottom - top0) * 2).sort((a, b) => a - b);
     const ends = paper.classList.contains("rp") ? [...paper.querySelectorAll("tr, p, h4, table")].map(r => (r.getBoundingClientRect().bottom - top0) * 2) : [];
     const canvas = await window.html2canvas(paper, {scale:2, backgroundColor:"#ffffff"});
     const pdf = new window.jspdf.jsPDF({unit:"pt", format:"a4"});
@@ -2463,7 +2466,7 @@ function crSheet(e){
 const readURL = (f) => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
 
 $("hv-add").onclick = addHorse;
-window.EBH = {show(){ cur ? renderFiche() : renderList(); }, refresh(){ if (!$("page-chevaux").hidden) (cur ? renderFiche() : renderList()); }, open(name, t){ const i = HORSES.findIndex(x => x.name === name); if (i >= 0) { const a = document.querySelector('.tb[data-page="chevaux"]'); a.click(); openFiche(i); if (t) { tab = t; renderFiche(); } } }, shrink};
+window.EBH = {invData, openTab(name, t){ this.open(name); if (cur && cur.name === name) { tab = t; renderFiche(); window.scrollTo(0, 0); } }, show(){ cur ? renderFiche() : renderList(); }, refresh(){ if (!$("page-chevaux").hidden) (cur ? renderFiche() : renderList()); }, open(name, t){ const i = HORSES.findIndex(x => x.name === name); if (i >= 0) { const a = document.querySelector('.tb[data-page="chevaux"]'); a.click(); openFiche(i); if (t) { tab = t; renderFiche(); } } }, shrink};
 renderList();
 })();
 </script>
@@ -3259,8 +3262,8 @@ const catOf = (list, s) => { s = String(s || "").toUpperCase(); const f = list.f
 function show(){
   C.recalc();
   $("cp-seg").querySelectorAll("[data-cv]").forEach(b => b.classList.toggle("on", b.dataset.cv === view));
-  $("cp-board").hidden = view !== "board"; $("cp-sheet").hidden = view !== "sheet"; $("cp-mois").hidden = view !== "mois";
-  if (view === "board") board(); else if (view === "mois") window.EBM.render($("cp-mois")); else grid();
+  $("cp-board").hidden = view !== "board"; $("cp-sheet").hidden = view !== "sheet"; $("cp-mois").hidden = view !== "mois"; $("cp-argent").hidden = view !== "argent";
+  if (view === "board") board(); else if (view === "mois") window.EBM.render($("cp-mois")); else if (view === "argent") window.EBARG.render($("cp-argent")); else grid();
   if (window.EBFIX) window.EBFIX.banner();
 }
 
@@ -4274,7 +4277,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 //# sourceMappingURL=jspdf.umd.min.js.map
 </script>
 <script>window.EB_CLIENT = true;</script>
-<script>window.EB_CONFIG = {"dropboxAppKey": "y8hbubg16k698d7"};window.EB_DP_CONFIG = {"key": "g7o1qza0xw3lnmc"};window.EB_BUILD = "24/12 03h21";</script>
+<script>window.EB_CONFIG = {"dropboxAppKey": "y8hbubg16k698d7"};window.EB_DP_CONFIG = {"key": "g7o1qza0xw3lnmc"};window.EB_BUILD = "24/12 03h27";</script>
 <script>
 (()=>{var eg=Object.create;var Au=Object.defineProperty;var tg=Object.getOwnPropertyDescriptor;var rg=Object.getOwnPropertyNames;var ig=Object.getPrototypeOf,ng=Object.prototype.hasOwnProperty;var Kp=(r=>typeof require<"u"?require:typeof Proxy<"u"?new Proxy(r,{get:(i,t)=>(typeof require<"u"?require:i)[t]}):r)(function(r){if(typeof require<"u")return require.apply(this,arguments);throw Error('Dynamic require of "'+r+'" is not supported')});var _s=(r,i)=>()=>(r&&(i=r(r=0)),i);var Fe=(r,i)=>()=>(i||r((i={exports:{}}).exports,i),i.exports),Dp=(r,i)=>{for(var t in i)Au(r,t,{get:i[t],enumerable:!0})},sg=(r,i,t,e)=>{if(i&&typeof i=="object"||typeof i=="function")for(let n of rg(i))!ng.call(r,n)&&n!==t&&Au(r,n,{get:()=>i[n],enumerable:!(e=tg(i,n))||e.enumerable});return r};var og=(r,i,t)=>(t=r!=null?eg(ig(r)):{},sg(i||!r||!r.__esModule?Au(t,"default",{value:r,enumerable:!0}):t,r));function Ve(r){return typeof r=="object"&&r!==null&&("name"in r&&r.name==="AbortError"||"message"in r&&String(r.message).includes("FetchRequestCanceledException"))}var Ut,Ft=_s(()=>{Ut=r=>{if(r instanceof Error)return r;if(typeof r=="object"&&r!==null){try{let i=Object.prototype.toString.call(r);if(i==="[object Error]"||i==="[object DOMException]"){let t=new Error(r.message,r.cause?{cause:r.cause}:{});return r.stack&&(t.stack=r.stack),r.cause&&!t.cause&&(t.cause=r.cause),r.name&&(t.name=r.name),t}}catch{}try{return new Error(JSON.stringify(r))}catch{}}return new Error(r)}});var T,Y,Ae,Ct,fs,Gp,M,Tu,de,Ye,Pu,Le,ms,gs,Ru,Br,Cu,Iu,ur,zu,Ht,Nu,bs,ag,H=_s(()=>{Ft();T=(()=>{class r extends Error{constructor(t,e){super(t,e),Object.defineProperty(this,"name",{value:new.target._errorName,writable:!0,configurable:!0})}}return r._errorName="AnthropicError",r})(),Y=(()=>{class r extends T{constructor(t,e,n,s,o){super(`${r.makeMessage(t,e,n)}`),this.status=t,this.headers=s,this.requestID=s?.get("request-id"),this.workspaceID=s?.get("anthropic-workspace-id"),this.error=e;let l=e??{};this.apiMessage=l.error?.message??null,this.type=o??l.error?.type??null;let d=l.error?.details?.error_code;this.errorCode=typeof d=="string"?d:null,this.details=l.error?.details??null}static makeMessage(t,e,n){let s=e?.message?typeof e.message=="string"?e.message:JSON.stringify(e.message):e?JSON.stringify(e):n;return t&&s?`${t} ${s}`:t?`${t} status code (no body)`:s||"(no status code or body)"}static generate(t,e,n,s){if(!t||!s)return new Ct({message:n,cause:Ut(e)});let o=e,l=ag.get(t);return l?new l(t,o,n,s):t>=500?new ur(t,o,n,s):new r(t,o,n,s)}}return r._errorName="APIError",r})(),Ae=(()=>{class r extends Y{constructor({message:t}={}){super(void 0,void 0,t||"Request was aborted.",void 0)}}return r._errorName="APIUserAbortError",r})(),Ct=(()=>{class r extends Y{constructor({message:t,cause:e}){super(void 0,void 0,t||"Connection error.",void 0),e&&(this.cause=e)}}return r._errorName="APIConnectionError",r})(),fs=(()=>{class r extends Ct{constructor({message:t}={}){super({message:t??"Request timed out."})}}return r._errorName="APIConnectionTimeoutError",r})(),Gp=(()=>{class r extends T{constructor(t,{cause:e}={}){super(t??"Retryable error."),e!==void 0&&(this.cause=e)}}return r._errorName="RetryableError",r})(),M=(()=>{class r extends Y{}return r._errorName="BadRequestError",r})(),Tu=(()=>{class r extends Y{}return r._errorName="AuthenticationError",r})(),de=(()=>{class r extends Y{}return r._errorName="PermissionDeniedError",r})(),Ye=(()=>{class r extends Y{}return r._errorName="NotFoundError",r})(),Pu=(()=>{class r extends Y{}return r._errorName="RequestTimeoutError",r})(),Le=(()=>{class r extends Y{}return r._errorName="ConflictError",r})(),ms=(()=>{class r extends Y{}return r._errorName="PreconditionFailedError",r})(),gs=(()=>{class r extends Y{}return r._errorName="ContentTooLargeError",r})(),Ru=(()=>{class r extends Y{}return r._errorName="UnprocessableEntityError",r})(),Br=(()=>{class r extends Y{}return r._errorName="RateLimitError",r})(),Cu=(()=>{class r extends Y{}return r._errorName="RequestHeaderFieldsTooLargeError",r})(),Iu=(()=>{class r extends Y{}return r._errorName="ClientClosedRequestError",r})(),ur=(()=>{class r extends Y{}return r._errorName="InternalServerError",r})(),zu=(()=>{class r extends ur{}return r._errorName="NotImplementedError",r})(),Ht=(()=>{class r extends ur{}return r._errorName="ServiceUnavailableError",r})(),Nu=(()=>{class r extends ur{}return r._errorName="GatewayTimeoutError",r})(),bs=(()=>{class r extends ur{}return r._errorName="OverloadedError",r})(),ag=new Map([[400,M],[401,Tu],[403,de],[404,Ye],[408,Pu],[409,Le],[412,ms],[413,gs],[422,Ru],[429,Br],[431,Cu],[499,Iu],[501,zu],[503,Ht],[504,Nu],[529,bs]])});var z_=Fe(tt=>{"use strict";var Sb=tt&&tt.__extends||function(){var r=function(i,t){return r=Object.setPrototypeOf||{__proto__:[]}instanceof Array&&function(e,n){e.__proto__=n}||function(e,n){for(var s in n)n.hasOwnProperty(s)&&(e[s]=n[s])},r(i,t)};return function(i,t){r(i,t);function e(){this.constructor=i}i.prototype=t===null?Object.create(t):(e.prototype=t.prototype,new e)}}();Object.defineProperty(tt,"__esModule",{value:!0});var pe=256,gd=function(){function r(i){i===void 0&&(i="="),this._paddingCharacter=i}return r.prototype.encodedLength=function(i){return this._paddingCharacter?(i+2)/3*4|0:(i*8+5)/6|0},r.prototype.encode=function(i){for(var t="",e=0;e<i.length-2;e+=3){var n=i[e]<<16|i[e+1]<<8|i[e+2];t+=this._encodeByte(n>>>3*6&63),t+=this._encodeByte(n>>>2*6&63),t+=this._encodeByte(n>>>1*6&63),t+=this._encodeByte(n>>>0*6&63)}var s=i.length-e;if(s>0){var n=i[e]<<16|(s===2?i[e+1]<<8:0);t+=this._encodeByte(n>>>3*6&63),t+=this._encodeByte(n>>>2*6&63),s===2?t+=this._encodeByte(n>>>1*6&63):t+=this._paddingCharacter||"",t+=this._paddingCharacter||""}return t},r.prototype.maxDecodedLength=function(i){return this._paddingCharacter?i/4*3|0:(i*6+7)/8|0},r.prototype.decodedLength=function(i){return this.maxDecodedLength(i.length-this._getPaddingLength(i))},r.prototype.decode=function(i){if(i.length===0)return new Uint8Array(0);for(var t=this._getPaddingLength(i),e=i.length-t,n=new Uint8Array(this.maxDecodedLength(e)),s=0,o=0,l=0,d=0,h=0,f=0,_=0;o<e-4;o+=4)d=this._decodeChar(i.charCodeAt(o+0)),h=this._decodeChar(i.charCodeAt(o+1)),f=this._decodeChar(i.charCodeAt(o+2)),_=this._decodeChar(i.charCodeAt(o+3)),n[s++]=d<<2|h>>>4,n[s++]=h<<4|f>>>2,n[s++]=f<<6|_,l|=d&pe,l|=h&pe,l|=f&pe,l|=_&pe;if(o<e-1&&(d=this._decodeChar(i.charCodeAt(o)),h=this._decodeChar(i.charCodeAt(o+1)),n[s++]=d<<2|h>>>4,l|=d&pe,l|=h&pe),o<e-2&&(f=this._decodeChar(i.charCodeAt(o+2)),n[s++]=h<<4|f>>>2,l|=f&pe),o<e-3&&(_=this._decodeChar(i.charCodeAt(o+3)),n[s++]=f<<6|_,l|=_&pe),l!==0)throw new Error("Base64Coder: incorrect characters for decoding");return n},r.prototype._encodeByte=function(i){var t=i;return t+=65,t+=25-i>>>8&6,t+=51-i>>>8&-75,t+=61-i>>>8&-15,t+=62-i>>>8&3,String.fromCharCode(t)},r.prototype._decodeChar=function(i){var t=pe;return t+=(42-i&i-44)>>>8&-pe+i-43+62,t+=(46-i&i-48)>>>8&-pe+i-47+63,t+=(47-i&i-58)>>>8&-pe+i-48+52,t+=(64-i&i-91)>>>8&-pe+i-65+0,t+=(96-i&i-123)>>>8&-pe+i-97+26,t},r.prototype._getPaddingLength=function(i){var t=0;if(this._paddingCharacter){for(var e=i.length-1;e>=0&&i[e]===this._paddingCharacter;e--)t++;if(i.length<4||t>2)throw new Error("Base64Coder: incorrect padding")}return t},r}();tt.Coder=gd;var Us=new gd;function Ab(r){return Us.encode(r)}tt.encode=Ab;function Tb(r){return Us.decode(r)}tt.decode=Tb;var C_=function(r){Sb(i,r);function i(){return r!==null&&r.apply(this,arguments)||this}return i.prototype._encodeByte=function(t){var e=t;return e+=65,e+=25-t>>>8&6,e+=51-t>>>8&-75,e+=61-t>>>8&-13,e+=62-t>>>8&49,String.fromCharCode(e)},i.prototype._decodeChar=function(t){var e=pe;return e+=(44-t&t-46)>>>8&-pe+t-45+62,e+=(94-t&t-96)>>>8&-pe+t-95+63,e+=(47-t&t-58)>>>8&-pe+t-48+52,e+=(64-t&t-91)>>>8&-pe+t-65+0,e+=(96-t&t-123)>>>8&-pe+t-97+26,e},i}(gd);tt.URLSafeCoder=C_;var I_=new C_;function Pb(r){return I_.encode(r)}tt.encodeURLSafe=Pb;function Rb(r){return I_.decode(r)}tt.decodeURLSafe=Rb;tt.encodedLength=function(r){return Us.encodedLength(r)};tt.maxDecodedLength=function(r){return Us.maxDecodedLength(r)};tt.decodedLength=function(r){return Us.decodedLength(r)}});var O_=Fe(Ec=>{"use strict";Object.defineProperty(Ec,"__esModule",{value:!0});Ec.BrowserRandomSource=void 0;var N_=65536,bd=class{constructor(){this.isAvailable=!1,this.isInstantiated=!1;let i=typeof self<"u"?self.crypto||self.msCrypto:null;i&&i.getRandomValues!==void 0&&(this._crypto=i,this.isAvailable=!0,this.isInstantiated=!0)}randomBytes(i){if(!this.isAvailable||!this._crypto)throw new Error("Browser random byte generator is not available.");let t=new Uint8Array(i);for(let e=0;e<t.length;e+=N_)this._crypto.getRandomValues(t.subarray(e,e+Math.min(t.length-e,N_)));return t}};Ec.BrowserRandomSource=bd});var Fs=Fe(yd=>{"use strict";Object.defineProperty(yd,"__esModule",{value:!0});function Cb(r){for(var i=0;i<r.length;i++)r[i]=0;return r}yd.wipe=Cb});var M_=Fe(()=>{});var B_=Fe(xc=>{"use strict";Object.defineProperty(xc,"__esModule",{value:!0});xc.NodeRandomSource=void 0;var Ib=Fs(),vd=class{constructor(){if(this.isAvailable=!1,this.isInstantiated=!1,typeof Kp<"u"){let i=M_();i&&i.randomBytes&&(this._crypto=i,this.isAvailable=!0,this.isInstantiated=!0)}}randomBytes(i){if(!this.isAvailable||!this._crypto)throw new Error("Node.js random byte generator is not available.");let t=this._crypto.randomBytes(i);if(t.length!==i)throw new Error("NodeRandomSource: got fewer bytes than requested");let e=new Uint8Array(i);for(let n=0;n<e.length;n++)e[n]=t[n];return(0,Ib.wipe)(t),e}};xc.NodeRandomSource=vd});var q_=Fe(kc=>{"use strict";Object.defineProperty(kc,"__esModule",{value:!0});kc.SystemRandomSource=void 0;var zb=O_(),Nb=B_(),wd=class{constructor(){if(this.isAvailable=!1,this.name="",this._source=new zb.BrowserRandomSource,this._source.isAvailable){this.isAvailable=!0,this.name="Browser";return}if(this._source=new Nb.NodeRandomSource,this._source.isAvailable){this.isAvailable=!0,this.name="Node";return}}randomBytes(i){if(!this.isAvailable)throw new Error("System random byte generator is not available.");return this._source.randomBytes(i)}};kc.SystemRandomSource=wd});var L_=Fe(rt=>{"use strict";Object.defineProperty(rt,"__esModule",{value:!0});function Ob(r,i){var t=r>>>16&65535,e=r&65535,n=i>>>16&65535,s=i&65535;return e*s+(t*s+e*n<<16>>>0)|0}rt.mul=Math.imul||Ob;function Mb(r,i){return r+i|0}rt.add=Mb;function Bb(r,i){return r-i|0}rt.sub=Bb;function qb(r,i){return r<<i|r>>>32-i}rt.rotl=qb;function Lb(r,i){return r<<32-i|r>>>i}rt.rotr=Lb;function $b(r){return typeof r=="number"&&isFinite(r)&&Math.floor(r)===r}rt.isInteger=Number.isInteger||$b;rt.MAX_SAFE_INTEGER=9007199254740991;rt.isSafeInteger=function(r){return rt.isInteger(r)&&r>=-rt.MAX_SAFE_INTEGER&&r<=rt.MAX_SAFE_INTEGER}});var Ad=Fe(D=>{"use strict";Object.defineProperty(D,"__esModule",{value:!0});var $_=L_();function Ub(r,i){return i===void 0&&(i=0),(r[i+0]<<8|r[i+1])<<16>>16}D.readInt16BE=Ub;function Fb(r,i){return i===void 0&&(i=0),(r[i+0]<<8|r[i+1])>>>0}D.readUint16BE=Fb;function Hb(r,i){return i===void 0&&(i=0),(r[i+1]<<8|r[i])<<16>>16}D.readInt16LE=Hb;function Wb(r,i){return i===void 0&&(i=0),(r[i+1]<<8|r[i])>>>0}D.readUint16LE=Wb;function U_(r,i,t){return i===void 0&&(i=new Uint8Array(2)),t===void 0&&(t=0),i[t+0]=r>>>8,i[t+1]=r>>>0,i}D.writeUint16BE=U_;D.writeInt16BE=U_;function F_(r,i,t){return i===void 0&&(i=new Uint8Array(2)),t===void 0&&(t=0),i[t+0]=r>>>0,i[t+1]=r>>>8,i}D.writeUint16LE=F_;D.writeInt16LE=F_;function Ed(r,i){return i===void 0&&(i=0),r[i]<<24|r[i+1]<<16|r[i+2]<<8|r[i+3]}D.readInt32BE=Ed;function xd(r,i){return i===void 0&&(i=0),(r[i]<<24|r[i+1]<<16|r[i+2]<<8|r[i+3])>>>0}D.readUint32BE=xd;function kd(r,i){return i===void 0&&(i=0),r[i+3]<<24|r[i+2]<<16|r[i+1]<<8|r[i]}D.readInt32LE=kd;function Sd(r,i){return i===void 0&&(i=0),(r[i+3]<<24|r[i+2]<<16|r[i+1]<<8|r[i])>>>0}D.readUint32LE=Sd;function Sc(r,i,t){return i===void 0&&(i=new Uint8Array(4)),t===void 0&&(t=0),i[t+0]=r>>>24,i[t+1]=r>>>16,i[t+2]=r>>>8,i[t+3]=r>>>0,i}D.writeUint32BE=Sc;D.writeInt32BE=Sc;function Ac(r,i,t){return i===void 0&&(i=new Uint8Array(4)),t===void 0&&(t=0),i[t+0]=r>>>0,i[t+1]=r>>>8,i[t+2]=r>>>16,i[t+3]=r>>>24,i}D.writeUint32LE=Ac;D.writeInt32LE=Ac;function jb(r,i){i===void 0&&(i=0);var t=Ed(r,i),e=Ed(r,i+4);return t*4294967296+e-(e>>31)*4294967296}D.readInt64BE=jb;function Kb(r,i){i===void 0&&(i=0);var t=xd(r,i),e=xd(r,i+4);return t*4294967296+e}D.readUint64BE=Kb;function Db(r,i){i===void 0&&(i=0);var t=kd(r,i),e=kd(r,i+4);return e*4294967296+t-(t>>31)*4294967296}D.readInt64LE=Db;function Gb(r,i){i===void 0&&(i=0);var t=Sd(r,i),e=Sd(r,i+4);return e*4294967296+t}D.readUint64LE=Gb;function H_(r,i,t){return i===void 0&&(i=new Uint8Array(8)),t===void 0&&(t=0),Sc(r/4294967296>>>0,i,t),Sc(r>>>0,i,t+4),i}D.writeUint64BE=H_;D.writeInt64BE=H_;function W_(r,i,t){return i===void 0&&(i=new Uint8Array(8)),t===void 0&&(t=0),Ac(r>>>0,i,t),Ac(r/4294967296>>>0,i,t+4),i}D.writeUint64LE=W_;D.writeInt64LE=W_;function Vb(r,i,t){if(t===void 0&&(t=0),r%8!==0)throw new Error("readUintBE supports only bitLengths divisible by 8");if(r/8>i.length-t)throw new Error("readUintBE: array is too short for the given bitLength");for(var e=0,n=1,s=r/8+t-1;s>=t;s--)e+=i[s]*n,n*=256;return e}D.readUintBE=Vb;function Yb(r,i,t){if(t===void 0&&(t=0),r%8!==0)throw new Error("readUintLE supports only bitLengths divisible by 8");if(r/8>i.length-t)throw new Error("readUintLE: array is too short for the given bitLength");for(var e=0,n=1,s=t;s<t+r/8;s++)e+=i[s]*n,n*=256;return e}D.readUintLE=Yb;function Jb(r,i,t,e){if(t===void 0&&(t=new Uint8Array(r/8)),e===void 0&&(e=0),r%8!==0)throw new Error("writeUintBE supports only bitLengths divisible by 8");if(!$_.isSafeInteger(i))throw new Error("writeUintBE value must be an integer");for(var n=1,s=r/8+e-1;s>=e;s--)t[s]=i/n&255,n*=256;return t}D.writeUintBE=Jb;function Xb(r,i,t,e){if(t===void 0&&(t=new Uint8Array(r/8)),e===void 0&&(e=0),r%8!==0)throw new Error("writeUintLE supports only bitLengths divisible by 8");if(!$_.isSafeInteger(i))throw new Error("writeUintLE value must be an integer");for(var n=1,s=e;s<e+r/8;s++)t[s]=i/n&255,n*=256;return t}D.writeUintLE=Xb;function Qb(r,i){i===void 0&&(i=0);var t=new DataView(r.buffer,r.byteOffset,r.byteLength);return t.getFloat32(i)}D.readFloat32BE=Qb;function Zb(r,i){i===void 0&&(i=0);var t=new DataView(r.buffer,r.byteOffset,r.byteLength);return t.getFloat32(i,!0)}D.readFloat32LE=Zb;function ey(r,i){i===void 0&&(i=0);var t=new DataView(r.buffer,r.byteOffset,r.byteLength);return t.getFloat64(i)}D.readFloat64BE=ey;function ty(r,i){i===void 0&&(i=0);var t=new DataView(r.buffer,r.byteOffset,r.byteLength);return t.getFloat64(i,!0)}D.readFloat64LE=ty;function ry(r,i,t){i===void 0&&(i=new Uint8Array(4)),t===void 0&&(t=0);var e=new DataView(i.buffer,i.byteOffset,i.byteLength);return e.setFloat32(t,r),i}D.writeFloat32BE=ry;function iy(r,i,t){i===void 0&&(i=new Uint8Array(4)),t===void 0&&(t=0);var e=new DataView(i.buffer,i.byteOffset,i.byteLength);return e.setFloat32(t,r,!0),i}D.writeFloat32LE=iy;function ny(r,i,t){i===void 0&&(i=new Uint8Array(8)),t===void 0&&(t=0);var e=new DataView(i.buffer,i.byteOffset,i.byteLength);return e.setFloat64(t,r),i}D.writeFloat64BE=ny;function sy(r,i,t){i===void 0&&(i=new Uint8Array(8)),t===void 0&&(t=0);var e=new DataView(i.buffer,i.byteOffset,i.byteLength);return e.setFloat64(t,r,!0),i}D.writeFloat64LE=sy});var G_=Fe(Be=>{"use strict";Object.defineProperty(Be,"__esModule",{value:!0});Be.randomStringForEntropy=Be.randomString=Be.randomUint32=Be.randomBytes=Be.defaultRandomSource=void 0;var oy=q_(),ay=Ad(),j_=Fs();Be.defaultRandomSource=new oy.SystemRandomSource;function Td(r,i=Be.defaultRandomSource){return i.randomBytes(r)}Be.randomBytes=Td;function cy(r=Be.defaultRandomSource){let i=Td(4,r),t=(0,ay.readUint32LE)(i);return(0,j_.wipe)(i),t}Be.randomUint32=cy;var K_="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";function D_(r,i=K_,t=Be.defaultRandomSource){if(i.length<2)throw new Error("randomString charset is too short");if(i.length>256)throw new Error("randomString charset is too long");let e="",n=i.length,s=256-256%n;for(;r>0;){let o=Td(Math.ceil(r*256/s),t);for(let l=0;l<o.length&&r>0;l++){let d=o[l];d<s&&(e+=i.charAt(d%n),r--)}(0,j_.wipe)(o)}return e}Be.randomString=D_;function ly(r,i=K_,t=Be.defaultRandomSource){let e=Math.ceil(r/(Math.log(i.length)/Math.LN2));return D_(e,i,t)}Be.randomStringForEntropy=ly});var J_=Fe(Nt=>{"use strict";Object.defineProperty(Nt,"__esModule",{value:!0});var ei=Ad(),Zr=Fs();Nt.DIGEST_LENGTH=64;Nt.BLOCK_SIZE=128;var Y_=function(){function r(){this.digestLength=Nt.DIGEST_LENGTH,this.blockSize=Nt.BLOCK_SIZE,this._stateHi=new Int32Array(8),this._stateLo=new Int32Array(8),this._tempHi=new Int32Array(16),this._tempLo=new Int32Array(16),this._buffer=new Uint8Array(256),this._bufferLength=0,this._bytesHashed=0,this._finished=!1,this.reset()}return r.prototype._initState=function(){this._stateHi[0]=1779033703,this._stateHi[1]=3144134277,this._stateHi[2]=1013904242,this._stateHi[3]=2773480762,this._stateHi[4]=1359893119,this._stateHi[5]=2600822924,this._stateHi[6]=528734635,this._stateHi[7]=1541459225,this._stateLo[0]=4089235720,this._stateLo[1]=2227873595,this._stateLo[2]=4271175723,this._stateLo[3]=1595750129,this._stateLo[4]=2917565137,this._stateLo[5]=725511199,this._stateLo[6]=4215389547,this._stateLo[7]=327033209},r.prototype.reset=function(){return this._initState(),this._bufferLength=0,this._bytesHashed=0,this._finished=!1,this},r.prototype.clean=function(){Zr.wipe(this._buffer),Zr.wipe(this._tempHi),Zr.wipe(this._tempLo),this.reset()},r.prototype.update=function(i,t){if(t===void 0&&(t=i.length),this._finished)throw new Error("SHA512: can't update because hash was finished.");var e=0;if(this._bytesHashed+=t,this._bufferLength>0){for(;this._bufferLength<Nt.BLOCK_SIZE&&t>0;)this._buffer[this._bufferLength++]=i[e++],t--;this._bufferLength===this.blockSize&&(Pd(this._tempHi,this._tempLo,this._stateHi,this._stateLo,this._buffer,0,this.blockSize),this._bufferLength=0)}for(t>=this.blockSize&&(e=Pd(this._tempHi,this._tempLo,this._stateHi,this._stateLo,i,e,t),t%=this.blockSize);t>0;)this._buffer[this._bufferLength++]=i[e++],t--;return this},r.prototype.finish=function(i){if(!this._finished){var t=this._bytesHashed,e=this._bufferLength,n=t/536870912|0,s=t<<3,o=t%128<112?128:256;this._buffer[e]=128;for(var l=e+1;l<o-8;l++)this._buffer[l]=0;ei.writeUint32BE(n,this._buffer,o-8),ei.writeUint32BE(s,this._buffer,o-4),Pd(this._tempHi,this._tempLo,this._stateHi,this._stateLo,this._buffer,0,o),this._finished=!0}for(var l=0;l<this.digestLength/8;l++)ei.writeUint32BE(this._stateHi[l],i,l*8),ei.writeUint32BE(this._stateLo[l],i,l*8+4);return this},r.prototype.digest=function(){var i=new Uint8Array(this.digestLength);return this.finish(i),i},r.prototype.saveState=function(){if(this._finished)throw new Error("SHA256: cannot save finished state");return{stateHi:new Int32Array(this._stateHi),stateLo:new Int32Array(this._stateLo),buffer:this._bufferLength>0?new Uint8Array(this._buffer):void 0,bufferLength:this._bufferLength,bytesHashed:this._bytesHashed}},r.prototype.restoreState=function(i){return this._stateHi.set(i.stateHi),this._stateLo.set(i.stateLo),this._bufferLength=i.bufferLength,i.buffer&&this._buffer.set(i.buffer),this._bytesHashed=i.bytesHashed,this._finished=!1,this},r.prototype.cleanSavedState=function(i){Zr.wipe(i.stateHi),Zr.wipe(i.stateLo),i.buffer&&Zr.wipe(i.buffer),i.bufferLength=0,i.bytesHashed=0},r}();Nt.SHA512=Y_;var V_=new Int32Array([1116352408,3609767458,1899447441,602891725,3049323471,3964484399,3921009573,2173295548,961987163,4081628472,1508970993,3053834265,2453635748,2937671579,2870763221,3664609560,3624381080,2734883394,310598401,1164996542,607225278,1323610764,1426881987,3590304994,1925078388,4068182383,2162078206,991336113,2614888103,633803317,3248222580,3479774868,3835390401,2666613458,4022224774,944711139,264347078,2341262773,604807628,2007800933,770255983,1495990901,1249150122,1856431235,1555081692,3175218132,1996064986,2198950837,2554220882,3999719339,2821834349,766784016,2952996808,2566594879,3210313671,3203337956,3336571891,1034457026,3584528711,2466948901,113926993,3758326383,338241895,168717936,666307205,1188179964,773529912,1546045734,1294757372,1522805485,1396182291,2643833823,1695183700,2343527390,1986661051,1014477480,2177026350,1206759142,2456956037,344077627,2730485921,1290863460,2820302411,3158454273,3259730800,3505952657,3345764771,106217008,3516065817,3606008344,3600352804,1432725776,4094571909,1467031594,275423344,851169720,430227734,3100823752,506948616,1363258195,659060556,3750685593,883997877,3785050280,958139571,3318307427,1322822218,3812723403,1537002063,2003034995,1747873779,3602036899,1955562222,1575990012,2024104815,1125592928,2227730452,2716904306,2361852424,442776044,2428436474,593698344,2756734187,3733110249,3204031479,2999351573,3329325298,3815920427,3391569614,3928383900,3515267271,566280711,3940187606,3454069534,4118630271,4000239992,116418474,1914138554,174292421,2731055270,289380356,3203993006,460393269,320620315,685471733,587496836,852142971,1086792851,1017036298,365543100,1126000580,2618297676,1288033470,3409855158,1501505948,4234509866,1607167915,987167468,1816402316,1246189591]);function Pd(r,i,t,e,n,s,o){for(var l=t[0],d=t[1],h=t[2],f=t[3],_=t[4],g=t[5],y=t[6],w=t[7],k=e[0],S=e[1],C=e[2],A=e[3],I=e[4],R=e[5],P=e[6],q=e[7],E,x,L,F,O,z,N,B;o>=128;){for(var te=0;te<16;te++){var se=8*te+s;r[te]=ei.readUint32BE(n,se),i[te]=ei.readUint32BE(n,se+4)}for(var te=0;te<80;te++){var Mr=l,hs=d,ka=h,le=f,ge=_,be=g,ye=y,_e=w,ve=k,we=S,Ee=C,ue=A,xe=I,ke=R,Se=P,fe=q;if(E=w,x=q,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=(_>>>14|I<<18)^(_>>>18|I<<14)^(I>>>9|_<<23),x=(I>>>14|_<<18)^(I>>>18|_<<14)^(_>>>9|I<<23),O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,E=_&g^~_&y,x=I&R^~I&P,O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,E=V_[te*2],x=V_[te*2+1],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,E=r[te%16],x=i[te%16],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,L=N&65535|B<<16,F=O&65535|z<<16,E=L,x=F,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=(l>>>28|k<<4)^(k>>>2|l<<30)^(k>>>7|l<<25),x=(k>>>28|l<<4)^(l>>>2|k<<30)^(l>>>7|k<<25),O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,E=l&d^l&h^d&h,x=k&S^k&C^S&C,O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,_e=N&65535|B<<16,fe=O&65535|z<<16,E=le,x=ue,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=L,x=F,O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,le=N&65535|B<<16,ue=O&65535|z<<16,d=Mr,h=hs,f=ka,_=le,g=ge,y=be,w=ye,l=_e,S=ve,C=we,A=Ee,I=ue,R=xe,P=ke,q=Se,k=fe,te%16===15)for(var se=0;se<16;se++)E=r[se],x=i[se],O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=r[(se+9)%16],x=i[(se+9)%16],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,L=r[(se+1)%16],F=i[(se+1)%16],E=(L>>>1|F<<31)^(L>>>8|F<<24)^L>>>7,x=(F>>>1|L<<31)^(F>>>8|L<<24)^(F>>>7|L<<25),O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,L=r[(se+14)%16],F=i[(se+14)%16],E=(L>>>19|F<<13)^(F>>>29|L<<3)^L>>>6,x=(F>>>19|L<<13)^(L>>>29|F<<3)^(F>>>6|L<<26),O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,r[se]=N&65535|B<<16,i[se]=O&65535|z<<16}E=l,x=k,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[0],x=e[0],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[0]=l=N&65535|B<<16,e[0]=k=O&65535|z<<16,E=d,x=S,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[1],x=e[1],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[1]=d=N&65535|B<<16,e[1]=S=O&65535|z<<16,E=h,x=C,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[2],x=e[2],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[2]=h=N&65535|B<<16,e[2]=C=O&65535|z<<16,E=f,x=A,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[3],x=e[3],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[3]=f=N&65535|B<<16,e[3]=A=O&65535|z<<16,E=_,x=I,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[4],x=e[4],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[4]=_=N&65535|B<<16,e[4]=I=O&65535|z<<16,E=g,x=R,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[5],x=e[5],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[5]=g=N&65535|B<<16,e[5]=R=O&65535|z<<16,E=y,x=P,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[6],x=e[6],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[6]=y=N&65535|B<<16,e[6]=P=O&65535|z<<16,E=w,x=q,O=x&65535,z=x>>>16,N=E&65535,B=E>>>16,E=t[7],x=e[7],O+=x&65535,z+=x>>>16,N+=E&65535,B+=E>>>16,z+=O>>>16,N+=z>>>16,B+=N>>>16,t[7]=w=N&65535|B<<16,e[7]=q=O&65535|z<<16,s+=128,o-=128}return s}function uy(r){var i=new Y_;i.update(r);var t=i.digest();return i.clean(),t}Nt.hash=uy});var df=Fe(J=>{"use strict";Object.defineProperty(J,"__esModule",{value:!0});J.convertSecretKeyToX25519=J.convertPublicKeyToX25519=J.verify=J.sign=J.extractPublicKeyFromSecretKey=J.generateKeyPair=J.generateKeyPairFromSeed=J.SEED_LENGTH=J.SECRET_KEY_LENGTH=J.PUBLIC_KEY_LENGTH=J.SIGNATURE_LENGTH=void 0;var dy=G_(),Hs=J_(),tf=Fs();J.SIGNATURE_LENGTH=64;J.PUBLIC_KEY_LENGTH=32;J.SECRET_KEY_LENGTH=64;J.SEED_LENGTH=32;function $(r){let i=new Float64Array(16);if(r)for(let t=0;t<r.length;t++)i[t]=r[t];return i}var py=new Uint8Array(32);py[0]=9;var Id=$(),ti=$([1]),hy=$([30883,4953,19914,30187,55467,16705,2637,112,59544,30585,16505,36039,65139,11119,27886,20995]),_y=$([61785,9906,39828,60374,45398,33411,5274,224,53552,61171,33010,6542,64743,22239,55772,9222]),X_=$([54554,36645,11616,51542,42930,38181,51040,26924,56412,64982,57905,49316,21502,52590,14035,8553]),Q_=$([26200,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214,26214]),fy=$([41136,18958,6951,50414,58488,44335,6150,12099,55207,15867,153,11085,57099,20417,9344,11139]);function Xt(r,i){for(let t=0;t<16;t++)r[t]=i[t]|0}function Rd(r){let i=1;for(let t=0;t<16;t++){let e=r[t]+i+65535;i=Math.floor(e/65536),r[t]=e-i*65536}r[0]+=i-1+37*(i-1)}function rf(r,i,t){let e=~(t-1);for(let n=0;n<16;n++){let s=e&(r[n]^i[n]);r[n]^=s,i[n]^=s}}function Ws(r,i){let t=$(),e=$();for(let n=0;n<16;n++)e[n]=i[n];Rd(e),Rd(e),Rd(e);for(let n=0;n<2;n++){t[0]=e[0]-65517;for(let o=1;o<15;o++)t[o]=e[o]-65535-(t[o-1]>>16&1),t[o-1]&=65535;t[15]=e[15]-32767-(t[14]>>16&1);let s=t[15]>>16&1;t[14]&=65535,rf(e,t,1-s)}for(let n=0;n<16;n++)r[2*n]=e[n]&255,r[2*n+1]=e[n]>>8}function nf(r,i){let t=0;for(let e=0;e<32;e++)t|=r[e]^i[e];return(1&t-1>>>8)-1}function Z_(r,i){let t=new Uint8Array(32),e=new Uint8Array(32);return Ws(t,r),Ws(e,i),nf(t,e)}function sf(r){let i=new Uint8Array(32);return Ws(i,r),i[0]&1}function my(r,i){for(let t=0;t<16;t++)r[t]=i[2*t]+(i[2*t+1]<<8);r[15]&=32767}function gr(r,i,t){for(let e=0;e<16;e++)r[e]=i[e]+t[e]}function yr(r,i,t){for(let e=0;e<16;e++)r[e]=i[e]-t[e]}function X(r,i,t){let e,n,s=0,o=0,l=0,d=0,h=0,f=0,_=0,g=0,y=0,w=0,k=0,S=0,C=0,A=0,I=0,R=0,P=0,q=0,E=0,x=0,L=0,F=0,O=0,z=0,N=0,B=0,te=0,se=0,Mr=0,hs=0,ka=0,le=t[0],ge=t[1],be=t[2],ye=t[3],_e=t[4],ve=t[5],we=t[6],Ee=t[7],ue=t[8],xe=t[9],ke=t[10],Se=t[11],fe=t[12],Ie=t[13],ze=t[14],Ne=t[15];e=i[0],s+=e*le,o+=e*ge,l+=e*be,d+=e*ye,h+=e*_e,f+=e*ve,_+=e*we,g+=e*Ee,y+=e*ue,w+=e*xe,k+=e*ke,S+=e*Se,C+=e*fe,A+=e*Ie,I+=e*ze,R+=e*Ne,e=i[1],o+=e*le,l+=e*ge,d+=e*be,h+=e*ye,f+=e*_e,_+=e*ve,g+=e*we,y+=e*Ee,w+=e*ue,k+=e*xe,S+=e*ke,C+=e*Se,A+=e*fe,I+=e*Ie,R+=e*ze,P+=e*Ne,e=i[2],l+=e*le,d+=e*ge,h+=e*be,f+=e*ye,_+=e*_e,g+=e*ve,y+=e*we,w+=e*Ee,k+=e*ue,S+=e*xe,C+=e*ke,A+=e*Se,I+=e*fe,R+=e*Ie,P+=e*ze,q+=e*Ne,e=i[3],d+=e*le,h+=e*ge,f+=e*be,_+=e*ye,g+=e*_e,y+=e*ve,w+=e*we,k+=e*Ee,S+=e*ue,C+=e*xe,A+=e*ke,I+=e*Se,R+=e*fe,P+=e*Ie,q+=e*ze,E+=e*Ne,e=i[4],h+=e*le,f+=e*ge,_+=e*be,g+=e*ye,y+=e*_e,w+=e*ve,k+=e*we,S+=e*Ee,C+=e*ue,A+=e*xe,I+=e*ke,R+=e*Se,P+=e*fe,q+=e*Ie,E+=e*ze,x+=e*Ne,e=i[5],f+=e*le,_+=e*ge,g+=e*be,y+=e*ye,w+=e*_e,k+=e*ve,S+=e*we,C+=e*Ee,A+=e*ue,I+=e*xe,R+=e*ke,P+=e*Se,q+=e*fe,E+=e*Ie,x+=e*ze,L+=e*Ne,e=i[6],_+=e*le,g+=e*ge,y+=e*be,w+=e*ye,k+=e*_e,S+=e*ve,C+=e*we,A+=e*Ee,I+=e*ue,R+=e*xe,P+=e*ke,q+=e*Se,E+=e*fe,x+=e*Ie,L+=e*ze,F+=e*Ne,e=i[7],g+=e*le,y+=e*ge,w+=e*be,k+=e*ye,S+=e*_e,C+=e*ve,A+=e*we,I+=e*Ee,R+=e*ue,P+=e*xe,q+=e*ke,E+=e*Se,x+=e*fe,L+=e*Ie,F+=e*ze,O+=e*Ne,e=i[8],y+=e*le,w+=e*ge,k+=e*be,S+=e*ye,C+=e*_e,A+=e*ve,I+=e*we,R+=e*Ee,P+=e*ue,q+=e*xe,E+=e*ke,x+=e*Se,L+=e*fe,F+=e*Ie,O+=e*ze,z+=e*Ne,e=i[9],w+=e*le,k+=e*ge,S+=e*be,C+=e*ye,A+=e*_e,I+=e*ve,R+=e*we,P+=e*Ee,q+=e*ue,E+=e*xe,x+=e*ke,L+=e*Se,F+=e*fe,O+=e*Ie,z+=e*ze,N+=e*Ne,e=i[10],k+=e*le,S+=e*ge,C+=e*be,A+=e*ye,I+=e*_e,R+=e*ve,P+=e*we,q+=e*Ee,E+=e*ue,x+=e*xe,L+=e*ke,F+=e*Se,O+=e*fe,z+=e*Ie,N+=e*ze,B+=e*Ne,e=i[11],S+=e*le,C+=e*ge,A+=e*be,I+=e*ye,R+=e*_e,P+=e*ve,q+=e*we,E+=e*Ee,x+=e*ue,L+=e*xe,F+=e*ke,O+=e*Se,z+=e*fe,N+=e*Ie,B+=e*ze,te+=e*Ne,e=i[12],C+=e*le,A+=e*ge,I+=e*be,R+=e*ye,P+=e*_e,q+=e*ve,E+=e*we,x+=e*Ee,L+=e*ue,F+=e*xe,O+=e*ke,z+=e*Se,N+=e*fe,B+=e*Ie,te+=e*ze,se+=e*Ne,e=i[13],A+=e*le,I+=e*ge,R+=e*be,P+=e*ye,q+=e*_e,E+=e*ve,x+=e*we,L+=e*Ee,F+=e*ue,O+=e*xe,z+=e*ke,N+=e*Se,B+=e*fe,te+=e*Ie,se+=e*ze,Mr+=e*Ne,e=i[14],I+=e*le,R+=e*ge,P+=e*be,q+=e*ye,E+=e*_e,x+=e*ve,L+=e*we,F+=e*Ee,O+=e*ue,z+=e*xe,N+=e*ke,B+=e*Se,te+=e*fe,se+=e*Ie,Mr+=e*ze,hs+=e*Ne,e=i[15],R+=e*le,P+=e*ge,q+=e*be,E+=e*ye,x+=e*_e,L+=e*ve,F+=e*we,O+=e*Ee,z+=e*ue,N+=e*xe,B+=e*ke,te+=e*Se,se+=e*fe,Mr+=e*Ie,hs+=e*ze,ka+=e*Ne,s+=38*P,o+=38*q,l+=38*E,d+=38*x,h+=38*L,f+=38*F,_+=38*O,g+=38*z,y+=38*N,w+=38*B,k+=38*te,S+=38*se,C+=38*Mr,A+=38*hs,I+=38*ka,n=1,e=s+n+65535,n=Math.floor(e/65536),s=e-n*65536,e=o+n+65535,n=Math.floor(e/65536),o=e-n*65536,e=l+n+65535,n=Math.floor(e/65536),l=e-n*65536,e=d+n+65535,n=Math.floor(e/65536),d=e-n*65536,e=h+n+65535,n=Math.floor(e/65536),h=e-n*65536,e=f+n+65535,n=Math.floor(e/65536),f=e-n*65536,e=_+n+65535,n=Math.floor(e/65536),_=e-n*65536,e=g+n+65535,n=Math.floor(e/65536),g=e-n*65536,e=y+n+65535,n=Math.floor(e/65536),y=e-n*65536,e=w+n+65535,n=Math.floor(e/65536),w=e-n*65536,e=k+n+65535,n=Math.floor(e/65536),k=e-n*65536,e=S+n+65535,n=Math.floor(e/65536),S=e-n*65536,e=C+n+65535,n=Math.floor(e/65536),C=e-n*65536,e=A+n+65535,n=Math.floor(e/65536),A=e-n*65536,e=I+n+65535,n=Math.floor(e/65536),I=e-n*65536,e=R+n+65535,n=Math.floor(e/65536),R=e-n*65536,s+=n-1+37*(n-1),n=1,e=s+n+65535,n=Math.floor(e/65536),s=e-n*65536,e=o+n+65535,n=Math.floor(e/65536),o=e-n*65536,e=l+n+65535,n=Math.floor(e/65536),l=e-n*65536,e=d+n+65535,n=Math.floor(e/65536),d=e-n*65536,e=h+n+65535,n=Math.floor(e/65536),h=e-n*65536,e=f+n+65535,n=Math.floor(e/65536),f=e-n*65536,e=_+n+65535,n=Math.floor(e/65536),_=e-n*65536,e=g+n+65535,n=Math.floor(e/65536),g=e-n*65536,e=y+n+65535,n=Math.floor(e/65536),y=e-n*65536,e=w+n+65535,n=Math.floor(e/65536),w=e-n*65536,e=k+n+65535,n=Math.floor(e/65536),k=e-n*65536,e=S+n+65535,n=Math.floor(e/65536),S=e-n*65536,e=C+n+65535,n=Math.floor(e/65536),C=e-n*65536,e=A+n+65535,n=Math.floor(e/65536),A=e-n*65536,e=I+n+65535,n=Math.floor(e/65536),I=e-n*65536,e=R+n+65535,n=Math.floor(e/65536),R=e-n*65536,s+=n-1+37*(n-1),r[0]=s,r[1]=o,r[2]=l,r[3]=d,r[4]=h,r[5]=f,r[6]=_,r[7]=g,r[8]=y,r[9]=w,r[10]=k,r[11]=S,r[12]=C,r[13]=A,r[14]=I,r[15]=R}function br(r,i){X(r,i,i)}function of(r,i){let t=$(),e;for(e=0;e<16;e++)t[e]=i[e];for(e=253;e>=0;e--)br(t,t),e!==2&&e!==4&&X(t,t,i);for(e=0;e<16;e++)r[e]=t[e]}function gy(r,i){let t=$(),e;for(e=0;e<16;e++)t[e]=i[e];for(e=250;e>=0;e--)br(t,t),e!==1&&X(t,t,i);for(e=0;e<16;e++)r[e]=t[e]}function zd(r,i){let t=$(),e=$(),n=$(),s=$(),o=$(),l=$(),d=$(),h=$(),f=$();yr(t,r[1],r[0]),yr(f,i[1],i[0]),X(t,t,f),gr(e,r[0],r[1]),gr(f,i[0],i[1]),X(e,e,f),X(n,r[3],i[3]),X(n,n,_y),X(s,r[2],i[2]),gr(s,s,s),yr(o,e,t),yr(l,s,n),gr(d,s,n),gr(h,e,t),X(r[0],o,l),X(r[1],h,d),X(r[2],d,l),X(r[3],o,h)}function ef(r,i,t){for(let e=0;e<4;e++)rf(r[e],i[e],t)}function Od(r,i){let t=$(),e=$(),n=$();of(n,i[2]),X(t,i[0],n),X(e,i[1],n),Ws(r,e),r[31]^=sf(t)<<7}function af(r,i,t){Xt(r[0],Id),Xt(r[1],ti),Xt(r[2],ti),Xt(r[3],Id);for(let e=255;e>=0;--e){let n=t[e/8|0]>>(e&7)&1;ef(r,i,n),zd(i,r),zd(r,r),ef(r,i,n)}}function Md(r,i){let t=[$(),$(),$(),$()];Xt(t[0],X_),Xt(t[1],Q_),Xt(t[2],ti),X(t[3],X_,Q_),af(r,t,i)}function cf(r){if(r.length!==J.SEED_LENGTH)throw new Error(`ed25519: seed must be ${J.SEED_LENGTH} bytes`);let i=(0,Hs.hash)(r);i[0]&=248,i[31]&=127,i[31]|=64;let t=new Uint8Array(32),e=[$(),$(),$(),$()];Md(e,i),Od(t,e);let n=new Uint8Array(64);return n.set(r),n.set(t,32),{publicKey:t,secretKey:n}}J.generateKeyPairFromSeed=cf;function by(r){let i=(0,dy.randomBytes)(32,r),t=cf(i);return(0,tf.wipe)(i),t}J.generateKeyPair=by;function yy(r){if(r.length!==J.SECRET_KEY_LENGTH)throw new Error(`ed25519: secret key must be ${J.SECRET_KEY_LENGTH} bytes`);return new Uint8Array(r.subarray(32))}J.extractPublicKeyFromSecretKey=yy;var Cd=new Float64Array([237,211,245,92,26,99,18,88,214,156,247,162,222,249,222,20,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16]);function lf(r,i){let t,e,n,s;for(e=63;e>=32;--e){for(t=0,n=e-32,s=e-12;n<s;++n)i[n]+=t-16*i[e]*Cd[n-(e-32)],t=Math.floor((i[n]+128)/256),i[n]-=t*256;i[n]+=t,i[e]=0}for(t=0,n=0;n<32;n++)i[n]+=t-(i[31]>>4)*Cd[n],t=i[n]>>8,i[n]&=255;for(n=0;n<32;n++)i[n]-=t*Cd[n];for(e=0;e<32;e++)i[e+1]+=i[e]>>8,r[e]=i[e]&255}function Nd(r){let i=new Float64Array(64);for(let t=0;t<64;t++)i[t]=r[t];for(let t=0;t<64;t++)r[t]=0;lf(r,i)}function vy(r,i){let t=new Float64Array(64),e=[$(),$(),$(),$()],n=(0,Hs.hash)(r.subarray(0,32));n[0]&=248,n[31]&=127,n[31]|=64;let s=new Uint8Array(64);s.set(n.subarray(32),32);let o=new Hs.SHA512;o.update(s.subarray(32)),o.update(i);let l=o.digest();o.clean(),Nd(l),Md(e,l),Od(s,e),o.reset(),o.update(s.subarray(0,32)),o.update(r.subarray(32)),o.update(i);let d=o.digest();Nd(d);for(let h=0;h<32;h++)t[h]=l[h];for(let h=0;h<32;h++)for(let f=0;f<32;f++)t[h+f]+=d[h]*n[f];return lf(s.subarray(32),t),s}J.sign=vy;function uf(r,i){let t=$(),e=$(),n=$(),s=$(),o=$(),l=$(),d=$();return Xt(r[2],ti),my(r[1],i),br(n,r[1]),X(s,n,hy),yr(n,n,r[2]),gr(s,r[2],s),br(o,s),br(l,o),X(d,l,o),X(t,d,n),X(t,t,s),gy(t,t),X(t,t,n),X(t,t,s),X(t,t,s),X(r[0],t,s),br(e,r[0]),X(e,e,s),Z_(e,n)&&X(r[0],r[0],fy),br(e,r[0]),X(e,e,s),Z_(e,n)?-1:(sf(r[0])===i[31]>>7&&yr(r[0],Id,r[0]),X(r[3],r[0],r[1]),0)}function wy(r,i,t){let e=new Uint8Array(32),n=[$(),$(),$(),$()],s=[$(),$(),$(),$()];if(t.length!==J.SIGNATURE_LENGTH)throw new Error(`ed25519: signature must be ${J.SIGNATURE_LENGTH} bytes`);if(uf(s,r))return!1;let o=new Hs.SHA512;o.update(t.subarray(0,32)),o.update(r),o.update(i);let l=o.digest();return Nd(l),af(n,s,l),Md(s,t.subarray(32)),zd(n,s),Od(e,n),!nf(t,e)}J.verify=wy;function Ey(r){let i=[$(),$(),$(),$()];if(uf(i,r))throw new Error("Ed25519: invalid public key");let t=$(),e=$(),n=i[1];gr(t,ti,n),yr(e,ti,n),of(e,e),X(t,t,e);let s=new Uint8Array(32);return Ws(s,t),s}J.convertPublicKeyToX25519=Ey;function xy(r){let i=(0,Hs.hash)(r.subarray(0,32));i[0]&=248,i[31]&=127,i[31]|=64;let t=new Uint8Array(i.subarray(0,32));return(0,tf.wipe)(i),t}J.convertSecretKeyToX25519=xy});var hf=Fe((pf,Tc)=>{(function(r,i){var t={};i(t);var e=t.default;for(var n in t)e[n]=t[n];typeof Tc=="object"&&typeof Tc.exports=="object"?Tc.exports=e:typeof define=="function"&&define.amd?define(function(){return e}):r.sha256=e})(pf,function(r){"use strict";r.__esModule=!0,r.digestLength=32,r.blockSize=64;var i=new Uint32Array([1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298]);function t(_,g,y,w,k){for(var S,C,A,I,R,P,q,E,x,L,F,O,z;k>=64;){for(S=g[0],C=g[1],A=g[2],I=g[3],R=g[4],P=g[5],q=g[6],E=g[7],L=0;L<16;L++)F=w+L*4,_[L]=(y[F]&255)<<24|(y[F+1]&255)<<16|(y[F+2]&255)<<8|y[F+3]&255;for(L=16;L<64;L++)x=_[L-2],O=(x>>>17|x<<15)^(x>>>19|x<<13)^x>>>10,x=_[L-15],z=(x>>>7|x<<25)^(x>>>18|x<<14)^x>>>3,_[L]=(O+_[L-7]|0)+(z+_[L-16]|0);for(L=0;L<64;L++)O=(((R>>>6|R<<26)^(R>>>11|R<<21)^(R>>>25|R<<7))+(R&P^~R&q)|0)+(E+(i[L]+_[L]|0)|0)|0,z=((S>>>2|S<<30)^(S>>>13|S<<19)^(S>>>22|S<<10))+(S&C^S&A^C&A)|0,E=q,q=P,P=R,R=I+O|0,I=A,A=C,C=S,S=O+z|0;g[0]+=S,g[1]+=C,g[2]+=A,g[3]+=I,g[4]+=R,g[5]+=P,g[6]+=q,g[7]+=E,w+=64,k-=64}return w}var e=function(){function _(){this.digestLength=r.digestLength,this.blockSize=r.blockSize,this.state=new Int32Array(8),this.temp=new Int32Array(64),this.buffer=new Uint8Array(128),this.bufferLength=0,this.bytesHashed=0,this.finished=!1,this.reset()}return _.prototype.reset=function(){return this.state[0]=1779033703,this.state[1]=3144134277,this.state[2]=1013904242,this.state[3]=2773480762,this.state[4]=1359893119,this.state[5]=2600822924,this.state[6]=528734635,this.state[7]=1541459225,this.bufferLength=0,this.bytesHashed=0,this.finished=!1,this},_.prototype.clean=function(){for(var g=0;g<this.buffer.length;g++)this.buffer[g]=0;for(var g=0;g<this.temp.length;g++)this.temp[g]=0;this.reset()},_.prototype.update=function(g,y){if(y===void 0&&(y=g.length),this.finished)throw new Error("SHA256: can't update because hash was finished.");var w=0;if(this.bytesHashed+=y,this.bufferLength>0){for(;this.bufferLength<64&&y>0;)this.buffer[this.bufferLength++]=g[w++],y--;this.bufferLength===64&&(t(this.temp,this.state,this.buffer,0,64),this.bufferLength=0)}for(y>=64&&(w=t(this.temp,this.state,g,w,y),y%=64);y>0;)this.buffer[this.bufferLength++]=g[w++],y--;return this},_.prototype.finish=function(g){if(!this.finished){var y=this.bytesHashed,w=this.bufferLength,k=y/536870912|0,S=y<<3,C=y%64<56?64:128;this.buffer[w]=128;for(var A=w+1;A<C-8;A++)this.buffer[A]=0;this.buffer[C-8]=k>>>24&255,this.buffer[C-7]=k>>>16&255,this.buffer[C-6]=k>>>8&255,this.buffer[C-5]=k>>>0&255,this.buffer[C-4]=S>>>24&255,this.buffer[C-3]=S>>>16&255,this.buffer[C-2]=S>>>8&255,this.buffer[C-1]=S>>>0&255,t(this.temp,this.state,this.buffer,0,C),this.finished=!0}for(var A=0;A<8;A++)g[A*4+0]=this.state[A]>>>24&255,g[A*4+1]=this.state[A]>>>16&255,g[A*4+2]=this.state[A]>>>8&255,g[A*4+3]=this.state[A]>>>0&255;return this},_.prototype.digest=function(){var g=new Uint8Array(this.digestLength);return this.finish(g),g},_.prototype._saveState=function(g){for(var y=0;y<this.state.length;y++)g[y]=this.state[y]},_.prototype._restoreState=function(g,y){for(var w=0;w<this.state.length;w++)this.state[w]=g[w];this.bytesHashed=y,this.finished=!1,this.bufferLength=0},_}();r.Hash=e;var n=function(){function _(g){this.inner=new e,this.outer=new e,this.blockSize=this.inner.blockSize,this.digestLength=this.inner.digestLength;var y=new Uint8Array(this.blockSize);if(g.length>this.blockSize)new e().update(g).finish(y).clean();else for(var w=0;w<g.length;w++)y[w]=g[w];for(var w=0;w<y.length;w++)y[w]^=54;this.inner.update(y);for(var w=0;w<y.length;w++)y[w]^=106;this.outer.update(y),this.istate=new Uint32Array(8),this.ostate=new Uint32Array(8),this.inner._saveState(this.istate),this.outer._saveState(this.ostate);for(var w=0;w<y.length;w++)y[w]=0}return _.prototype.reset=function(){return this.inner._restoreState(this.istate,this.inner.blockSize),this.outer._restoreState(this.ostate,this.outer.blockSize),this},_.prototype.clean=function(){for(var g=0;g<this.istate.length;g++)this.ostate[g]=this.istate[g]=0;this.inner.clean(),this.outer.clean()},_.prototype.update=function(g){return this.inner.update(g),this},_.prototype.finish=function(g){return this.outer.finished?this.outer.finish(g):(this.inner.finish(g),this.outer.update(g,this.digestLength).finish(g)),this},_.prototype.digest=function(){var g=new Uint8Array(this.digestLength);return this.finish(g),g},_}();r.HMAC=n;function s(_){var g=new e().update(_),y=g.digest();return g.clean(),y}r.hash=s,r.default=s;function o(_,g){var y=new n(_).update(g),w=y.digest();return y.clean(),w}r.hmac=o;function l(_,g,y,w){var k=w[0];if(k===0)throw new Error("hkdf: cannot expand more");g.reset(),k>1&&g.update(_),y&&g.update(y),g.update(w),g.finish(_),w[0]++}var d=new Uint8Array(r.digestLength);function h(_,g,y,w){g===void 0&&(g=d),w===void 0&&(w=32);for(var k=new Uint8Array([1]),S=o(g,_),C=new n(S),A=new Uint8Array(C.digestLength),I=A.length,R=new Uint8Array(w),P=0;P<w;P++)I===A.length&&(l(A,C,y,k),I=0),R[P]=A[I++];return C.clean(),A.fill(0),k.fill(0),R}r.hkdf=h;function f(_,g,y,w){for(var k=new n(_),S=k.digestLength,C=new Uint8Array(4),A=new Uint8Array(S),I=new Uint8Array(S),R=new Uint8Array(w),P=0;P*S<w;P++){var q=P+1;C[0]=q>>>24&255,C[1]=q>>>16&255,C[2]=q>>>8&255,C[3]=q>>>0&255,k.reset(),k.update(g),k.update(C),k.finish(I);for(var E=0;E<S;E++)A[E]=I[E];for(var E=2;E<=y;E++){k.reset(),k.update(I).finish(I);for(var x=0;x<S;x++)A[x]^=I[x]}for(var E=0;E<S&&P*S+E<w;E++)R[P*S+E]=A[E]}for(var P=0;P<S;P++)A[P]=I[P]=0;for(var P=0;P<4;P++)C[P]=0;return k.clean(),R}r.pbkdf2=f})});var ff=Fe(Bd=>{"use strict";Object.defineProperty(Bd,"__esModule",{value:!0});Bd.timingSafeEqual=ky;function _f(r,i=""){if(!r)throw new Error(i)}function ky(r,i){if(r.byteLength!==i.byteLength)return!1;r instanceof DataView||(r=new DataView(ArrayBuffer.isView(r)?r.buffer:r)),i instanceof DataView||(i=new DataView(ArrayBuffer.isView(i)?i.buffer:i)),_f(r instanceof DataView),_f(i instanceof DataView);let t=r.byteLength,e=0,n=-1;for(;++n<t;)e|=r.getUint8(n)^i.getUint8(n);return e===0}});var wf=Fe(qe=>{"use strict";var Sy=qe&&qe.__createBinding||(Object.create?function(r,i,t,e){e===void 0&&(e=t);var n=Object.getOwnPropertyDescriptor(i,t);(!n||("get"in n?!i.__esModule:n.writable||n.configurable))&&(n={enumerable:!0,get:function(){return i[t]}}),Object.defineProperty(r,e,n)}:function(r,i,t,e){e===void 0&&(e=t),r[e]=i[t]}),Ay=qe&&qe.__setModuleDefault||(Object.create?function(r,i){Object.defineProperty(r,"default",{enumerable:!0,value:i})}:function(r,i){r.default=i}),Fd=qe&&qe.__importStar||function(){var r=function(i){return r=Object.getOwnPropertyNames||function(t){var e=[];for(var n in t)Object.prototype.hasOwnProperty.call(t,n)&&(e[e.length]=n);return e},r(i)};return function(i){if(i&&i.__esModule)return i;var t={};if(i!=null)for(var e=r(i),n=0;n<e.length;n++)e[n]!=="default"&&Sy(t,i,e[n]);return Ay(t,i),t}}();Object.defineProperty(qe,"__esModule",{value:!0});qe.WebhookAsymmetricSigner=qe.WebhookAsymmetric=qe.Webhook=qe.WebhookVerificationError=void 0;var Qt=Fd(z_()),it=Fd(df()),Pc=Fd(hf()),Ld=ff(),mf=5*60,qd=Uint8Array.of(48,42,48,5,6,3,43,101,112,3,33,0),$d=class r extends Error{constructor(i){super(i),Object.setPrototypeOf(this,r.prototype),this.name="ExtendableError",this.stack=new Error(i).stack}},nt=class r extends $d{constructor(i){super(i),Object.setPrototypeOf(this,r.prototype),this.name="WebhookVerificationError"}};qe.WebhookVerificationError=nt;function Rc(r){if(typeof r=="string")return new TextEncoder().encode(r);if(ArrayBuffer.isView(r)&&r.BYTES_PER_ELEMENT===1)return new Uint8Array(r.buffer,r.byteOffset,r.byteLength);throw new Error("Expected payload to be of type string, Buffer or Uint8Array.")}function bf(r){let i={};for(let s of Object.keys(r))i[s.toLowerCase()]=r[s];let t=i["webhook-id"],e=i["webhook-signature"],n=i["webhook-timestamp"];if(!e||!t||!n)throw new nt("Missing required headers");return{msgId:t,msgSignature:e,timestamp:Ty(n)}}function Ty(r){let i=Math.floor(Date.now()/1e3),t=parseInt(r,10);if(Number.isNaN(t))throw new nt("Invalid Signature Headers");if(i-t>mf)throw new nt("Message timestamp too old");if(t>i+mf)throw new nt("Message timestamp too new");return new Date(t*1e3)}function yf(r,i,t){var e;let n=(e=t?.jsonParse)!==null&&e!==void 0?e:!0;if(i.length!==0&&n)return JSON.parse(typeof r=="string"?r:new TextDecoder().decode(i))}function Ud(r,i){let t=new Uint8Array(r.length+i.length);return t.set(r),t.set(i,r.length),t}function gf(r){if(typeof r!="string"||r.length===0)throw new Error("Endpoint ID can't be empty.");if(r.includes("."))throw new Error(`Endpoint ID can't contain ".".`)}function vf(r,i,t){let e=new TextEncoder,n=Pc.hmac(r,e.encode("wev-v1")),s=Qt.encode(Pc.hmac(n,e.encode(i)));return`${t},${s}`}var Cc=class r{constructor(i,t){if(t?.format==="raw")i instanceof Uint8Array?this.key=i:this.key=Uint8Array.from(i,e=>e.charCodeAt(0));else{if(typeof i!="string")throw new Error("Expected secret to be of type string");i.startsWith(r.prefix)&&(i=i.substring(r.prefix.length)),this.key=Qt.decode(i)}if(this.key.length===0)throw new Error("Secret can't be empty.")}verify(i,t,e){let{msgId:n,msgSignature:s,timestamp:o}=bf(t),l=Rc(i),d=new globalThis.TextEncoder,h=d.encode(this.sign(n,o,l));if(!s.split(" ").some(_=>(0,Ld.timingSafeEqual)(d.encode(_),h)))throw new nt("No matching signature found");return yf(i,l,e)}sign(i,t,e){let n=Rc(e),s=Math.floor(t.getTime()/1e3),o=new TextEncoder().encode(`${i}.${s}.`),l=Ud(o,n);return`v1,${Qt.encode(Pc.hmac(this.key,l))}`}endpointVerificationResponse(i){return vf(this.key,i,"v1")}verifyEndpointVerificationResponse(i,t){if(!t)throw new nt("Missing challenge response");let e=new globalThis.TextEncoder,n=e.encode(this.endpointVerificationResponse(i));if(!(0,Ld.timingSafeEqual)(e.encode(t),n))throw new nt("No matching signature found")}};qe.Webhook=Cc;Cc.prefix="whsec_";var vr=class r{constructor(i,t){if(!Array.isArray(t)||t.length===0)throw new Error("Public keys can't be empty.");this.publicKeys=t.map(e=>{if(typeof e!="string")throw new Error("Expected public key to be of type string");if(!e.startsWith(r.prefix))throw new Error(`Public key must start with "${r.prefix}".`);let n=Qt.decode(e.substring(r.prefix.length));if(n.length!==it.PUBLIC_KEY_LENGTH)throw new Error(`Public key must be ${it.PUBLIC_KEY_LENGTH} bytes, got ${n.length}.`);return n}),gf(i),this.endpointId=i}static signedContentHash(i,t,e,n){gf(i);let s=Rc(n),o=Math.floor(e.getTime()/1e3),l=new TextEncoder().encode(`${i}.${t}.${o}.`);return Pc.hash(Ud(l,s))}static formatSignature(i){if(!(ArrayBuffer.isView(i)&&i.BYTES_PER_ELEMENT===1)||i.byteLength!==it.SIGNATURE_LENGTH)throw new Error(`Signature must be ${it.SIGNATURE_LENGTH} bytes.`);return`v2a,${Qt.encode(i)}`}static formatPublicKey(i){if(!(ArrayBuffer.isView(i)&&i.BYTES_PER_ELEMENT===1))throw new Error("Public key must be bytes.");let t=new Uint8Array(i.buffer,i.byteOffset,i.byteLength);if(t.byteLength===qd.length+it.PUBLIC_KEY_LENGTH){if(!qd.every((e,n)=>t[n]===e))throw new Error("Public key is not an ed25519 SubjectPublicKeyInfo.");t=t.subarray(qd.length)}if(t.byteLength!==it.PUBLIC_KEY_LENGTH)throw new Error(`Public key must be ${it.PUBLIC_KEY_LENGTH} bytes.`);return`whpk_${Qt.encode(t)}`}verify(i,t,e){let{msgId:n,msgSignature:s,timestamp:o}=bf(t),l=Rc(i),d=r.signedContentHash(this.endpointId,n,o,l);if(!s.split(" ").some(f=>{if(!f.startsWith("v2a,"))return!1;let _;try{_=Qt.decode(f.substring(4))}catch{return!1}return _.length!==it.SIGNATURE_LENGTH?!1:this.publicKeys.some(g=>it.verify(g,d,_))}))throw new nt("No matching signature found");return yf(i,l,e)}endpointVerificationResponse(i){return this.challengeResponse(this.publicKeys[0],i)}verifyEndpointVerificationResponse(i,t){if(!t)throw new nt("Missing challenge response");let e=new globalThis.TextEncoder,n=e.encode(t);for(let s of this.publicKeys){let o=e.encode(this.challengeResponse(s,i));if((0,Ld.timingSafeEqual)(n,o))return}throw new nt("No matching signature found")}challengeResponse(i,t){let e=Ud(i,new TextEncoder().encode(`.${this.endpointId}`));return vf(e,t,"v2a")}};qe.WebhookAsymmetric=vr;vr.prefix="whpk_";var Ic=class r{constructor(i){if(typeof i!="string")throw new Error("Expected secret key to be of type string");if(!i.startsWith(r.prefix))throw new Error(`Secret key must start with "${r.prefix}".`);let t=Qt.decode(i.substring(r.prefix.length));if(t.length!==it.SEED_LENGTH)throw new Error(`Secret key must be ${it.SEED_LENGTH} bytes, got ${t.length}.`);let e=it.generateKeyPairFromSeed(t);this.secretKey=e.secretKey,this.publicKeyBytes=e.publicKey}sign(i,t,e,n){let s=vr.signedContentHash(i,t,e,n);return vr.formatSignature(it.sign(this.secretKey,s))}publicKey(){return vr.formatPublicKey(this.publicKeyBytes)}};qe.WebhookAsymmetricSigner=Ic;Ic.prefix="whsk_"});function Uf(r,i){if(!(r>=Zc))throw new T(`${i} must be at least ${Zc}ms (got ${r}); to run without memory sync, pass \`memorySyncIntervalMs: null\` to the worker instead`)}var $f,Zc,Dd=_s(()=>{H();$f=15e3,Zc=5e3});var Ff={};Dp(Ff,{BashSession:()=>Vd,BashTimeoutError:()=>lv,DEFAULT_MEMORY_SYNC_INTERVAL_MS:()=>$f,MARKER_PATH:()=>iv,MEMORY_FLUSH_TIMEOUT_MS:()=>rv,MIN_MEMORY_SYNC_INTERVAL_MS:()=>Zc,SessionMemoryError:()=>nv,SessionMemoryStores:()=>Gd,betaAgentToolset20260401:()=>av,betaBashTool:()=>uv,betaEditTool:()=>hv,betaGlobTool:()=>_v,betaGrepTool:()=>fv,betaReadTool:()=>dv,betaWriteTool:()=>pv,extractSkillArchive:()=>ov,resolvePath:()=>cv,setupSkills:()=>sv});function re(r){throw new T(`${r} requires Node.js or a Node-compatible runtime`)}function sv(r){return re("setupSkills")}function ov(r,i){return re("extractSkillArchive")}function av(r){return re("betaAgentToolset20260401")}function cv(r,i){return re("resolvePath")}function uv(r){return re("betaBashTool")}function dv(r){return re("betaReadTool")}function pv(r){return re("betaWriteTool")}function hv(r){return re("betaEditTool")}function _v(r){return re("betaGlobTool")}function fv(r){return re("betaGrepTool")}var rv,iv,nv,Gd,lv,Vd,Hf=_s(()=>{H();Dd();rv=3e4,iv=".anthropic-memory-store",nv=(()=>{class r extends T{constructor(t,e){super(t),e!==void 0&&(this.cause=e)}}return r._errorName="SessionMemoryError",r})(),Gd=class{constructor(i,t){re("SessionMemoryStores")}get roots(){return re("SessionMemoryStores")}get readOnlyRoots(){return re("SessionMemoryStores")}download(i){return re("SessionMemoryStores")}finish(){return re("SessionMemoryStores")}syncAll(i){return re("SessionMemoryStores")}syncIfDue(){return re("SessionMemoryStores")}flushWrites(i){return re("SessionMemoryStores")}dispose(){return re("SessionMemoryStores")}};lv=(()=>{class r extends T{constructor(t){super(`bash command timed out after ${t}ms`),this.timeoutMs=t}}return r._errorName="BashTimeoutError",r})(),Vd=class{constructor(i,t){re("BashSession")}get closed(){return re("BashSession")}exec(i,t={}){return re("BashSession")}close(){re("BashSession")}}});var Pt={};Dp(Pt,{child_process:()=>iE,crypto:()=>nE,fs:()=>sE,os:()=>oE,path:()=>aE,stream:()=>cE,util:()=>lE});function Ir(r){return new Proxy({},{get(i,t){if(typeof t!="symbol")throw new T(`\`${r}.${t}\` is not available in this environment; it needs a Node.js-compatible runtime`)}})}var iE,nE,sE,oE,aE,cE,lE,Rt=_s(()=>{H();iE=Ir("child_process"),nE=Ir("crypto"),sE=Ir("fs"),oE=Ir("os"),aE=Ir("path"),cE=Ir("stream"),lE=Ir("util")});function b(r,i,t,e,n){if(e==="m")throw new TypeError("Private method is not writable");if(e==="a"&&!n)throw new TypeError("Private accessor was defined without a setter");if(typeof i=="function"?r!==i||!n:!i.has(r))throw new TypeError("Cannot write private member to an object whose class did not declare it");return e==="a"?n.call(r,t):n?n.value=t:i.set(r,t),t}function a(r,i,t,e){if(t==="a"&&!e)throw new TypeError("Private accessor was defined without a getter");if(typeof i=="function"?r!==i||!e:!i.has(r))throw new TypeError("Cannot read private member from an object whose class did not declare it");return t==="m"?e:t==="a"?e.call(r):e?e.value:i.get(r)}H();var lg=/^[a-z][a-z0-9+.-]*:/i,Vp=r=>lg.test(r),Oe=r=>(Oe=Array.isArray,Oe(r)),ys=Oe;function qr(r){return typeof r!="object"?{}:r??{}}function Ou(r){if(!r)return!0;for(let i in r)return!1;return!0}function Yp(r,i){return Object.prototype.hasOwnProperty.call(r,i)}function oe(r){return r!=null&&typeof r=="object"&&!Array.isArray(r)}var Sa=(r,i)=>{if(typeof i!="number"||!Number.isInteger(i))throw new T(`${r} must be an integer`);if(i<0)throw new T(`${r} must be a positive integer`);return i},dr=["apiKey","authToken","credentials","config","profile"];var Aa=r=>{try{return JSON.parse(r)}catch{return}};var pt=(r,i)=>new Promise(t=>{if(i?.aborted)return t();let e=()=>{clearTimeout(n),t()},n=setTimeout(()=>{i?.removeEventListener("abort",e),t()},r);i?.addEventListener("abort",e,{once:!0})});Ft();var Je="1.9.0";var Zp=()=>typeof window<"u"&&typeof window.document<"u"&&typeof navigator<"u";function ug(){return typeof Deno<"u"&&Deno.build!=null?"deno":typeof EdgeRuntime<"u"?"edge":Object.prototype.toString.call(typeof globalThis.process<"u"?globalThis.process:0)==="[object process]"?"node":"unknown"}var dg=()=>{let r=ug();if(r==="deno")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Je,"X-Stainless-OS":Xp(Deno.build.os),"X-Stainless-Arch":Jp(Deno.build.arch),"X-Stainless-Runtime":"deno","X-Stainless-Runtime-Version":typeof Deno.version=="string"?Deno.version:Deno.version?.deno??"unknown"};if(typeof EdgeRuntime<"u")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Je,"X-Stainless-OS":"Unknown","X-Stainless-Arch":`other:${EdgeRuntime}`,"X-Stainless-Runtime":"edge","X-Stainless-Runtime-Version":globalThis.process?.version??"unknown"};if(r==="node")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Je,"X-Stainless-OS":Xp(globalThis.process.platform??"unknown"),"X-Stainless-Arch":Jp(globalThis.process.arch??"unknown"),"X-Stainless-Runtime":"node","X-Stainless-Runtime-Version":globalThis.process.version??"unknown"};let i=pg();return i?{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Je,"X-Stainless-OS":"Unknown","X-Stainless-Arch":"unknown","X-Stainless-Runtime":`browser:${i.browser}`,"X-Stainless-Runtime-Version":i.version}:{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Je,"X-Stainless-OS":"Unknown","X-Stainless-Arch":"unknown","X-Stainless-Runtime":"unknown","X-Stainless-Runtime-Version":"unknown"}};function pg(){if(typeof navigator>"u"||!navigator)return null;let r=[{key:"edge",pattern:/Edge(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"ie",pattern:/MSIE(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"ie",pattern:/Trident(?:.*rv\:(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"chrome",pattern:/Chrome(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"firefox",pattern:/Firefox(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"safari",pattern:/(?:Version\W+(\d+)\.(\d+)(?:\.(\d+))?)?(?:\W+Mobile\S*)?\W+Safari/}];for(let{key:i,pattern:t}of r){let e=t.exec(navigator.userAgent);if(e){let n=e[1]||0,s=e[2]||0,o=e[3]||0;return{browser:i,version:`${n}.${s}.${o}`}}}return null}var Jp=r=>r==="x32"?"x32":r==="x86_64"||r==="x64"?"x64":r==="arm"?"arm":r==="aarch64"||r==="arm64"?"arm64":r?`other:${r}`:"unknown",Xp=r=>(r=r.toLowerCase(),r.includes("ios")?"iOS":r==="android"?"Android":r==="darwin"?"MacOS":r==="win32"?"Windows":r==="freebsd"?"FreeBSD":r==="openbsd"?"OpenBSD":r==="linux"?"Linux":r?`Other:${r}`:"Unknown"),Qp,vs=()=>Qp??(Qp=dg());var Ta=new WeakMap,eh=typeof globalThis.FinalizationRegistry=="function"?new globalThis.FinalizationRegistry(r=>bt(r)):null;function hg(r,i){return()=>r.removeEventListener("abort",i)}function th(r,i,t){Ta.set(r,hg(i,t))}function rh(r,i){Ta.has(i)&&eh?.register(r,i,i)}function bt(r){let i=Ta.get(r);i&&(Ta.delete(r),eh?.unregister(r),i())}function nh(){if(typeof fetch<"u")return fetch;throw new Error("`fetch` is not defined as a global; Either pass `fetch` to the client, `new Anthropic({ fetch })` or polyfill the global, `globalThis.fetch = fetch`")}function Mu(...r){let i=globalThis.ReadableStream;if(typeof i>"u")throw new Error("`ReadableStream` is not defined as a global; You will need to polyfill it, `globalThis.ReadableStream = ReadableStream`");return new i(...r)}function Pa(r){let i=Symbol.asyncIterator in r?r[Symbol.asyncIterator]():r[Symbol.iterator]();return Mu({start(){},async pull(t){let{done:e,value:n}=await i.next();e?t.close():t.enqueue(n)},async cancel(){await i.return?.()}})}function _g(r){if(r[Symbol.asyncIterator])return r[Symbol.asyncIterator]();let i=r.getReader();return{async next(){try{let t=await i.read();return t?.done&&i.releaseLock(),t}catch(t){throw i.releaseLock(),t}},async return(){let t=i.cancel();return i.releaseLock(),await t,{done:!0,value:void 0}}}}var ih=typeof FinalizationRegistry>"u"?void 0:new FinalizationRegistry(async r=>{try{await r.return?.()}catch{}});async function*ws(r){let i=_g(r),t={};ih?.register(t,i,t);try{for await(let e of{[Symbol.asyncIterator]:()=>i})yield e}finally{ih?.unregister(t)}}async function sh(r){if(r===null||typeof r!="object")return;if(r[Symbol.asyncIterator]){await r[Symbol.asyncIterator]().return?.();return}let i=r.getReader(),t=i.cancel();i.releaseLock(),await t}var oh=({headers:r,body:i})=>({bodyHeaders:{"content-type":"application/json"},body:JSON.stringify(i)});var Wt="1.10.0";var ah=/^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;function gg(r){let i=new Set([r]),t=new Set,e=r.match(ah);if(!e)return()=>!1;let n={major:+e[1],minor:+e[2],patch:+e[3],prerelease:e[4]};if(n.prerelease!=null)return function(d){return d===r};function s(l){return t.add(l),!1}function o(l){return i.add(l),!0}return function(d){if(i.has(d))return!0;if(t.has(d))return!1;let h=d.match(ah);if(!h)return s(d);let f={major:+h[1],minor:+h[2],patch:+h[3],prerelease:h[4]};return f.prerelease!=null||n.major!==f.major?s(d):n.major===0?n.minor===f.minor&&n.patch<=f.patch?o(d):s(d):n.minor<=f.minor?o(d):s(d)}}var ch=gg(Wt);var bg=Wt.split(".")[0],Ra=Symbol.for(`opentelemetry.js.api.${bg}`),Ca=typeof globalThis=="object"?globalThis:typeof self=="object"?self:typeof window=="object"?window:typeof global=="object"?global:{};function yg(){return Object.defineProperty({},"version",{value:Wt,enumerable:!0,writable:!1,configurable:!1})}function jt(r,i,t,e=!1){var n;let s=Ca[Ra]=(n=Ca[Ra])!==null&&n!==void 0?n:yg();if(!e&&s[r]){let o=new Error(`@opentelemetry/api: Attempted duplicate registration of API: ${r}`);return t.error(o.stack||o.message),!1}if(s.version!=="1.10.0"){let o=new Error(`@opentelemetry/api: Registration of version v${s.version} for ${r} does not match previously registered API v${Wt}`);return t.error(o.stack||o.message),!1}return s[r]=i,t.debug(`@opentelemetry/api: Registered a global for ${r} v${Wt}.`),!0}var lh;function ht(r){let i=Ca[Ra];if(i!=null){if(i!==lh){if(!i.version||!ch(i.version))return;lh=i}return i[r]}}function Kt(r,i){i.debug(`@opentelemetry/api: Unregistering a global for ${r} v${Wt}.`);let t=Ca[Ra];t&&delete t[r]}var uh=class{constructor(r){this._namespace=r.namespace||"DiagComponentLogger"}debug(...r){return Es("debug",this._namespace,r)}error(...r){return Es("error",this._namespace,r)}info(...r){return Es("info",this._namespace,r)}warn(...r){return Es("warn",this._namespace,r)}verbose(...r){return Es("verbose",this._namespace,r)}};function Es(r,i,t){let e=ht("diag");if(e)return e[r](i,...t)}function dh(r,i){r<0?r=0:r>9999&&(r=9999),i=i||{};function t(e,n){let s=i[e];return typeof s=="function"&&r>=n?s.bind(i):function(){}}return{error:t("error",30),warn:t("warn",50),info:t("info",60),debug:t("debug",70),verbose:t("verbose",80)}}var vg="diag",ct=class ph{static instance(){return this._instance||(this._instance=new ph),this._instance}constructor(){function i(n){return function(...s){let o=ht("diag");if(o)return o[n](...s)}}let t=this,e=(n,s={logLevel:60})=>{var o;if(n===t){var l;let _=new Error("Cannot use diag as the logger for itself. Please use a DiagLogger implementation like ConsoleDiagLogger or a custom implementation");return t.error((l=_.stack)!==null&&l!==void 0?l:_.message),!1}typeof s=="number"&&(s={logLevel:s});let d=ht("diag"),h=dh((o=s.logLevel)!==null&&o!==void 0?o:60,n);if(d&&!s.suppressOverrideMessage){var f;let _=(f=new Error().stack)!==null&&f!==void 0?f:"<failed to generate stacktrace>";d.warn(`Current logger will be overwritten from ${_}`),h.warn(`Current logger will overwrite one already registered from ${_}`)}return jt("diag",h,t,!0)};t.setLogger=e,t.disable=()=>{Kt(vg,t)},t.createComponentLogger=n=>new uh(n),t.verbose=i("verbose"),t.debug=i("debug"),t.info=i("info"),t.warn=i("warn"),t.error=i("error")}};var hh=class xs{constructor(i){this._entries=i?new Map(i):new Map}getEntry(i){let t=this._entries.get(i);if(t)return Object.assign({},t)}getAllEntries(){return Array.from(this._entries.entries())}setEntry(i,t){let e=new xs(this._entries);return e._entries.set(i,t),e}removeEntry(i){let t=new xs(this._entries);return t._entries.delete(i),t}removeEntries(...i){let t=new xs(this._entries);for(let e of i)t._entries.delete(e);return t}clear(){return new xs}};var ZE=ct.instance();function _h(r={}){return new hh(new Map(Object.entries(r)))}function Ia(r){return Symbol.for(r)}var fh=new class Bu{constructor(i){let t=this;t._currentContext=i?new Map(i):new Map,t.getValue=e=>t._currentContext.get(e),t.setValue=(e,n)=>{let s=new Bu(t._currentContext);return s._currentContext.set(e,n),s},t.deleteValue=e=>{let n=new Bu(t._currentContext);return n._currentContext.delete(e),n}}};var mh={get(r,i){if(r!=null)return r[i]},keys(r){return r==null?[]:Object.keys(r)}},gh={set(r,i,t){r!=null&&(r[i]=t)}};var wg="0000000000000000",Eg="00000000000000000000000000000000",bh={traceId:Eg,spanId:wg,traceFlags:0};var Dt=class{constructor(r=bh){this._spanContext=r}spanContext(){return this._spanContext}setAttribute(r,i){return this}setAttributes(r){return this}addEvent(r,i){return this}addLink(r){return this}addLinks(r){return this}setStatus(r){return this}updateName(r){return this}end(r){}isRecording(){return!1}recordException(r,i){}};var za=new Uint8Array([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1]);function yh(r,i){if(typeof r!="string"||r.length!==i)return!1;let t=0;for(let e=0;e<r.length;e+=4)t+=(za[r.charCodeAt(e)]|0)+(za[r.charCodeAt(e+1)]|0)+(za[r.charCodeAt(e+2)]|0)+(za[r.charCodeAt(e+3)]|0);return t===i}function xg(r){return yh(r,32)&&r!=="00000000000000000000000000000000"}function kg(r){return yh(r,16)&&r!=="0000000000000000"}function Na(r){return xg(r.traceId)&&kg(r.spanId)}function vh(r){return new Dt(r)}var wh=class{active(){return fh}with(r,i,t,...e){return i.call(t,...e)}bind(r,i){return i}enable(){return this}disable(){return this}attach(r){return{dispose(){}}}};var qu="context",Sg=new wh,Ag=Object.freeze({dispose:()=>{}}),Gt=class Eh{constructor(){this._attachUnsupportedWarned=!1}static getInstance(){return this._instance||(this._instance=new Eh),this._instance}setGlobalContextManager(i){return jt(qu,i,ct.instance())}active(){return this._getContextManager().active()}with(i,t,e,...n){return this._getContextManager().with(i,t,e,...n)}bind(i,t){return this._getContextManager().bind(i,t)}attach(i){let t=this._getContextManager();return t.attach?t.attach(i):(this._attachUnsupportedWarned||(this._attachUnsupportedWarned=!0,ct.instance().warn("The current ContextManager does not implement attach(). The context will not be attached. Use a ContextManager that supports attach() (e.g. AsyncLocalStorageContextManager) or use with()/bind() instead.")),Ag)}_getContextManager(){return ht(qu)||Sg}disable(){this._getContextManager().disable(),Kt(qu,ct.instance())}};var Lu=Ia("OpenTelemetry Context Key SPAN");function Oa(r){return r.getValue(Lu)||void 0}function xh(){return Oa(Gt.getInstance().active())}function ks(r,i){return r.setValue(Lu,i)}function kh(r){return r.deleteValue(Lu)}function Sh(r,i){return ks(r,new Dt(i))}function Ma(r){var i;return(i=Oa(r))===null||i===void 0?void 0:i.spanContext()}var $u=Gt.getInstance(),Ba=class{startSpan(r,i,t=$u.active()){if(i?.root)return new Dt;let e=t&&Ma(t);return Tg(e)&&Na(e)?new Dt(e):new Dt}startActiveSpan(r,i,t,e){var n;let s,o,l;if(arguments.length<2)return;arguments.length===2?l=i:arguments.length===3?(s=i,l=t):(s=i,o=t,l=e);let d=(n=o)!==null&&n!==void 0?n:$u.active(),h=this.startSpan(r,s,d),f=ks(d,h);return $u.with(f,l,void 0,h)}};function Tg(r){return r!==null&&typeof r=="object"&&"spanId"in r&&typeof r.spanId=="string"&&"traceId"in r&&typeof r.traceId=="string"&&"traceFlags"in r&&typeof r.traceFlags=="number"}var Pg=new Ba,Ah=class{constructor(r,i,t,e){this._provider=r,this.name=i,this.version=t,this.options=e}startSpan(r,i,t){return this._getTracer().startSpan(r,i,t)}startActiveSpan(r,i,t,e){let n=this._getTracer();return Reflect.apply(n.startActiveSpan,n,arguments)}_getTracer(){if(this._delegate)return this._delegate;let r=this._provider.getDelegateTracer(this.name,this.version,this.options);return r?(this._delegate=r,this._delegate):Pg}};var Vt=function(r){return r[r.INTERNAL=0]="INTERNAL",r[r.SERVER=1]="SERVER",r[r.CLIENT=2]="CLIENT",r[r.PRODUCER=3]="PRODUCER",r[r.CONSUMER=4]="CONSUMER",r}({});var Xe=function(r){return r[r.UNSET=0]="UNSET",r[r.OK=1]="OK",r[r.ERROR=2]="ERROR",r}({});var Th=class{getTracer(r,i,t){return new Ba}};var Rg=new Th,Uu=class{getTracer(r,i,t){var e;return(e=this.getDelegateTracer(r,i,t))!==null&&e!==void 0?e:new Ah(this,r,i,t)}getDelegate(){var r;return(r=this._delegate)!==null&&r!==void 0?r:Rg}setDelegate(r){this._delegate=r}getDelegateTracer(r,i,t){var e;return(e=this._delegate)===null||e===void 0?void 0:e.getTracer(r,i,t)}};var ae=Gt.getInstance();var Ph=class{inject(r,i){}extract(r,i){return r}fields(){return[]}};var Fu=Ia("OpenTelemetry Baggage Key");function Hu(r){return r.getValue(Fu)||void 0}function Rh(){return Hu(Gt.getInstance().active())}function Ch(r,i){return r.setValue(Fu,i)}function Ih(r){return r.deleteValue(Fu)}var Wu="propagation",Cg=new Ph,zh=class Nh{constructor(){this.createBaggage=_h,this.getBaggage=Hu,this.getActiveBaggage=Rh,this.setBaggage=Ch,this.deleteBaggage=Ih}static getInstance(){return this._instance||(this._instance=new Nh),this._instance}setGlobalPropagator(i){return jt(Wu,i,ct.instance())}inject(i,t,e=gh){return this._getGlobalPropagator().inject(i,t,e)}extract(i,t,e=mh){return this._getGlobalPropagator().extract(i,t,e)}fields(){return this._getGlobalPropagator().fields()}disable(){Kt(Wu,ct.instance())}_getGlobalPropagator(){return ht(Wu)||Cg}};var Ss=zh.getInstance();var ju="trace",Oh=class Mh{constructor(){this._proxyTracerProvider=new Uu,this.wrapSpanContext=vh,this.isSpanContextValid=Na,this.deleteSpan=kh,this.getSpan=Oa,this.getActiveSpan=xh,this.getSpanContext=Ma,this.setSpan=ks,this.setSpanContext=Sh}static getInstance(){return this._instance||(this._instance=new Mh),this._instance}setGlobalTracerProvider(i){let t=jt(ju,this._proxyTracerProvider,ct.instance());return t&&this._proxyTracerProvider.setDelegate(i),t}getTracerProvider(){return ht(ju)||this._proxyTracerProvider}getTracer(i,t){return this.getTracerProvider().getTracer(i,t)}disable(){Kt(ju,ct.instance()),this._proxyTracerProvider=new Uu}};var Qe=Oh.getInstance();H();H();function Lh(r){let i=0;for(let n of r)i+=n.length;let t=new Uint8Array(i),e=0;for(let n of r)t.set(n,e),e+=n.length;return t}var Bh;function As(r){let i;return(Bh??(i=new globalThis.TextEncoder,Bh=i.encode.bind(i)))(r)}var qh;function Ts(r){let i;return(qh??(i=new globalThis.TextDecoder,qh=i.decode.bind(i)))(r)}var Ze,et,qa=(()=>{class r{constructor(){Ze.set(this,void 0),et.set(this,void 0),b(this,Ze,new Uint8Array,"f"),b(this,et,null,"f")}decode(t){if(t==null)return[];let e=t instanceof ArrayBuffer?new Uint8Array(t):typeof t=="string"?As(t):t;b(this,Ze,Lh([a(this,Ze,"f"),e]),"f");let n=[],s;for(;(s=Ig(a(this,Ze,"f"),a(this,et,"f")))!=null;){if(s.carriage&&a(this,et,"f")==null){b(this,et,s.index,"f");continue}if(a(this,et,"f")!=null&&(s.index!==a(this,et,"f")+1||s.carriage)){n.push(Ts(a(this,Ze,"f").subarray(0,a(this,et,"f")-1))),b(this,Ze,a(this,Ze,"f").subarray(a(this,et,"f")),"f"),b(this,et,null,"f");continue}let o=a(this,et,"f")!==null?s.preceding-1:s.preceding,l=Ts(a(this,Ze,"f").subarray(0,o));n.push(l),b(this,Ze,a(this,Ze,"f").subarray(s.index),"f"),b(this,et,null,"f")}return n}flush(){return a(this,Ze,"f").length?this.decode(`
 `):[]}}return Ze=new WeakMap,et=new WeakMap,r.NEWLINE_CHARS=new Set([`
@@ -6351,6 +6354,438 @@ window.EBFIX = {scan, open, banner};
 
 </script>
 <script>
+/* ======== Coordonnées des clients : une seule liste, saisie une seule fois ========
+   Rangées dans la liste de clients déjà enregistrée avec les données (P.BUYERS : nom, tel) à laquelle s'ajoutent email, adresse, cp, ville.
+   get(nom) complète avec ce qui est déjà connu ailleurs : cavalières, propriétaires, acheteurs des fiches, contrats, factures. */
+(function(){
+const P = window.EBP;
+const has = (v) => v != null && String(v).trim() !== "";
+/* « DUPONT Élise » = « Elise Dupont » */
+const key = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(" ").sort().join(" ");
+const F = ["tel", "email", "adresse", "cp", "ville"];
+const full = (r) => ((r.prenom || "") + " " + (r.nom || "")).trim();
+
+function sources(){
+  const out = [], add = (nom, o) => { if (has(nom) && o) out.push([nom, o]); };
+  P.BUYERS.forEach(b => add(b.nom, b));
+  (P.RIDERS || []).forEach(r => add(full(r), r));
+  P.HORSES.forEach(h => { if (h.owner) add(h.owner.nom, h.owner); (h.acheteurs || []).forEach(a => add(a.nom, a)); });
+  ((window.EB_CONTRATS || {}).drafts || []).slice().reverse().forEach(d => { const x = d.data || {}; [x.client, x.proprio].forEach(p => { if (p) { add(p.nom, p); add(p.raison, p); } }); });
+  P.added.forEach(e => { if (e.kind === "essai") add(e.client, {tel:e.tel}); });
+  if (window.EBV) Object.values(window.EBV.INVOICES).forEach(i => { if (i.rider) add(full(i.rider), i.rider); });
+  return out;
+}
+function get(nom){
+  const k = key(nom), r = {nom:String(nom || "").trim()}; F.forEach(f => r[f] = "");
+  if (!k) return r;
+  sources().forEach(([n, o]) => { if (key(n) === k) F.forEach(f => { if (!has(r[f]) && has(o[f])) r[f] = String(o[f]).trim(); }); });
+  return r;
+}
+/* complète la fiche existante (ou en crée une) ; un champ absent de d n'est pas touché, un champ vidé est vidé */
+function set(nom, d){
+  const k = key(nom); if (!k) return null;
+  let b = P.BUYERS.find(x => key(x.nom) === k);
+  if (!b) { if (!F.some(f => has(d[f]))) return null; b = {nom:String(nom).trim(), tel:""}; P.BUYERS.push(b); }
+  F.forEach(f => { if (d[f] !== undefined) b[f] = String(d[f] || "").trim(); });
+  b.cli = true; /* sert à une facture, une relance ou un contrat : à garder même hors du carnet d'acheteurs */
+  return b;
+}
+const names = () => { const m = new Map(); sources().forEach(([n]) => { const k = key(n); if (!m.has(k)) m.set(k, String(n).trim()); }); return [...m.values()]; };
+
+/* numéro au format international, sans « + » : 06 12… -> 33612… ; 0041… ou +41… -> 41… */
+function intl(t){
+  let s = String(t || "").replace(/\(0\)/g, "").replace(/[^\d+]/g, "");
+  if (s.startsWith("+")) s = s.slice(1); else if (s.startsWith("00")) s = s.slice(2); else if (/^0\d{9}$/.test(s)) s = "33" + s.slice(1);
+  return s.replace(/\D/g, "");
+}
+const links = (c, subject, body) => ({
+  sms:has(c.tel) ? "sms:+" + intl(c.tel) + "?&body=" + encodeURIComponent(body) : "",
+  wa:has(c.tel) ? "https://wa.me/" + intl(c.tel) + "?text=" + encodeURIComponent(body) : "",
+  mail:has(c.email) ? "mailto:" + encodeURIComponent(c.email.trim()).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body.replace(/\r?\n/g, "\r\n")) : ""});
+window.EBCO = {get, set, names, key, intl, links};
+})();
+
+</script>
+<script>
+/* ======== Impayés et envois au client ========
+   Impayé = une recette dont le mode de paiement est vide (c'est ce que l'appli écrit quand la facture n'est pas encore payée).
+   L'appli prépare le message, adressé au client ; c'est Elo qui l'envoie depuis son téléphone. Rien ne part tout seul.
+   Relances et acomptes : window.EB_ARGENT.rel, enregistrés avec les données (Dropbox), jamais dans le programme. */
+(function(){
+const C = window.EBC_CORE, P = window.EBP, esc = P.esc, $ = (id) => document.getElementById(id);
+const FIRST = 15, NEXT = 7; /* à relancer 15 jours après la facture, puis 7 jours après la dernière relance */
+const DB = () => { const d = window.EB_ARGENT = window.EB_ARGENT || {}; d.rel = d.rel || {}; return d; };
+const save = () => { if (window.EBCLOUD) window.EBCLOUD.tick(); };
+const num = (v) => typeof v === "number" ? v : (+String(v == null ? "" : v).replace(",", ".").replace(/\s/g, "") || 0);
+const r2 = (n) => Math.round(n * 100) / 100;
+const iso = (v) => typeof v === "number" ? C.serialISO(v) : "";
+const fr = (i) => i ? i.split("-").reverse().join("/") : "";
+const days = (a, b) => Math.round((P.parseISO(b) - P.parseISO(a)) / 864e5);
+const cap = (s) => String(s || "").trim().toLowerCase().replace(/(^|[\s'-])(\S)/g, (_, a, b) => a + b.toUpperCase());
+const css = document.createElement("style");
+css.textContent = `.rl{display:grid;gap:8px}.rl-i{width:100%;text-align:left;font:inherit;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);color:var(--text);cursor:pointer}
+.rl-i>div{flex:1;min-width:0}.rl-i b{display:block;font-weight:500;font-size:14.5px}.rl-i span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}.rl-i strong{font-family:var(--serif);font-weight:400;font-size:19px;color:var(--gold-light);white-space:nowrap}
+.rl-i.late{border-color:var(--pink)}.rl-i span.rl-t{color:#f3a6e6}
+.rl-send{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.rl-send a{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;background:var(--gold-grad);color:#1a1408;font-weight:600;font-size:14.5px;text-decoration:none}
+.rl-send a.off{opacity:.3;pointer-events:none}.sheet textarea.rl-msg{min-height:190px;line-height:1.45}
+.rl-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);padding:6px 2px;border-top:1px solid var(--line)}.rl-h button{border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;min-width:40px;min-height:36px}
+.sheet .pick{display:flex;flex-wrap:wrap;gap:6px}`;
+document.head.appendChild(css);
+
+const keyOf = (l) => [String(l.piece || "").trim().toUpperCase() || iso(l.date), window.EBCO.key(l.tiers), String(l.piece || "").trim() ? "" : String(l.nature || "").trim().toUpperCase(), r2(num(l.montant))].join("|");
+function invOf(l){ const a = C.SH("Recettes").att[l.r], n = a && a.inv; return n && window.EBV.INVOICES[n] ? window.EBV.INVOICES[n] : null; }
+function unpaid(){
+  if (!C.SH("Recettes")) return [];
+  const T = P.todayISO(), rel = DB().rel;
+  return C.lines("rec").filter(l => num(l.montant) > 0 && String(l.mode == null ? "" : l.mode).trim() === "").map(l => {
+    const key = keyOf(l), s = rel[key] || {}, inv = invOf(l), d = iso(l.date) || (l.ym ? l.ym + "-01" : T);
+    const env = s.env || [], recu = r2((s.recu || []).reduce((t, x) => t + num(x.m), 0)), last = env.length ? env[env.length - 1].d : null;
+    const nom = inv && inv.rider ? ((inv.rider.prenom || "") + " " + (inv.rider.nom || "")).trim() : "";
+    const age = days(d, T);
+    return {l, key, inv, d, age, nom:nom && nom !== nom.toUpperCase() ? nom : cap(nom || l.tiers), total:num(l.montant), recu, reste:r2(num(l.montant) - recu), env, recus:s.recu || [], last, due:last ? days(last, T) >= NEXT : age >= FIRST};
+  }).sort((a, b) => a.d.localeCompare(b.d));
+}
+const quoi = (x) => (x.l.piece ? "Facture " + x.l.piece : cap(x.l.nature)) + " du " + fr(x.d);
+const etat = (x) => (x.last ? x.env.length + " relance" + (x.env.length > 1 ? "s" : "") + ", la dernière le " + fr(x.last) : "Jamais relancé") + (x.recu ? " · " + C.euro(x.recu) + " déjà reçus" : "");
+const row = (x) => '<button class="rl-i' + (x.due ? ' late' : '') + '" data-rl="' + esc(x.key) + '"><div><b>' + esc(x.nom || "Client à préciser") + '</b><span>' + esc(quoi(x)) + (x.age > 0 ? ' · ' + x.age + ' j' : '') + '</span><span' + (x.due ? ' class="rl-t"' : '') + '>' + (x.due ? 'À relancer · ' : '') + esc(etat(x)) + '</span></div><strong>' + C.euro(x.reste) + '</strong></button>';
+function bind(root){ root.querySelectorAll("[data-rl]").forEach(b => b.onclick = (ev) => { ev.stopPropagation(); open(b.dataset.rl); }); }
+function render(box){
+  const u = unpaid(), tot = u.reduce((t, x) => t + x.reste, 0);
+  box.innerHTML = '<div class="cp-kpis"><div><span>À encaisser</span><b>' + C.euro0(tot) + '</b></div><div><span>Factures</span><b>' + u.length + '</b></div><div class="' + (u.some(x => x.due) ? 'neg' : 'pos') + '"><span>À relancer</span><b>' + u.filter(x => x.due).length + '</b></div></div>' +
+    '<div class="sub-label">Pas encore payé</div>' + (u.length ? '<div class="rl">' + u.map(row).join("") + '</div>' : '<p class="hv-empty">Tout est payé.</p>') +
+    '<p class="c-hint" style="margin-top:12px;color:var(--page-muted)">Une recette est « pas encore payée » tant que son mode de paiement est vide. À relancer : 15 jours après la facture, puis 7 jours après la dernière relance.</p>';
+  bind(box);
+}
+function home(){
+  const el = $("hm-inv"); if (!el || window.EB_CLIENT) return;
+  let u = []; try { u = unpaid(); } catch (e) { return; }
+  if (!u.length) return;
+  const none = el.querySelector(".hm-empty"); if (none) none.remove();
+  const late = u.filter(x => x.due).length;
+  el.insertAdjacentHTML("beforeend", '<div class="inv-col"><h3>Impayés <em>' + C.euro0(u.reduce((t, x) => t + x.reste, 0)) + '</em></h3>' + u.slice(0, 5).map(x => '<div class="inv" data-rl="' + esc(x.key) + '" style="cursor:pointer"><div><b>' + esc(x.nom) + '</b><span>' + esc(quoi(x)) + '</span></div><div class="amt">' + C.euro0(x.reste) + '<small>' + (x.due ? 'À relancer' : 'En attente') + '</small></div></div>').join("") + '</div>');
+  if (late) $("hm-ibadge").textContent = +$("hm-ibadge").textContent + late;
+  bind(el);
+}
+function redraw(){ P.renderHome(); if (!$("page-compta").hidden) window.EBC.show(); save(); }
+
+/* ---------- Texte ---------- */
+const TONS = ["Gentil", "Ferme", "Dernier rappel"];
+function texte(x, ton){
+  const f = (x.l.piece ? "la facture " + x.l.piece + " du " + fr(x.d) : "la somme due depuis le " + fr(x.d)), pour = x.inv ? (x.inv.des || "") + (x.inv.cheval ? " (" + x.inv.cheval + ")" : "") : cap(x.l.nature);
+  const m = C.euro(x.reste), de = pour ? " pour : " + pour : "", rec = x.recu ? " J'ai bien reçu " + C.euro(x.recu) + ", il reste " + m + "." : "";
+  const sig = (window.EB_ISSUER || {}).nom || "", fin = "\n\n" + (sig ? sig : "");
+  const b = "Bonjour" + (x.nom ? " " + x.nom : "") + ",\n\n";
+  if (ton === 0) return b + "Sauf erreur de ma part, " + f + de + ", n'est pas encore réglée" + (x.recu ? " en totalité." + rec : " (" + m + ").") + "\n\nPouvez-vous me dire quand vous pensez faire le règlement ? S'il est déjà parti, ne tenez pas compte de ce message.\n\nMerci et bonne journée," + fin;
+  if (ton === 1) return b + "Je reviens vers vous au sujet de " + f + de + ". " + (x.recu ? rec.trim() : "Je n'ai toujours pas reçu le règlement de " + m + ".") + "\n\nMerci de le faire dans les 7 jours, ou de me prévenir si vous rencontrez une difficulté.\n\nCordialement," + fin;
+  return b + "Malgré mes messages, " + f + de + " reste impayée : " + m + " à régler.\n\nMerci de faire le règlement sous 8 jours. Sans nouvelle de votre part d'ici là, je devrai engager une démarche pour récupérer cette somme.\n\nCordialement," + fin;
+}
+
+/* ---------- Fiche d'un impayé ---------- */
+function open(key){
+  const x = unpaid().find(y => y.key === key); if (!x) { P.toast("Cette facture est déjà payée"); return; }
+  const who = x.nom || x.l.tiers, c = window.EBCO.get(who);
+  let ton = Math.min(x.env.length, 2), file = null;
+  P.openSheet('<div class="sh-kind">Impayé</div><h3 class="sh-title">' + esc(who || "Client à préciser") + ' · ' + C.euro(x.reste) + '</h3><p class="sh-sub">' + esc(quoi(x)) + ' · ' + esc(etat(x)) + '</p>' +
+    '<button class="btn" id="rl-paid">C\'est payé</button>' +
+    '<div class="sub-label">Relancer</div><div class="fields sheet-fields">' +
+    '<div class="field-row"><div class="field"><label for="rl-tel">Téléphone</label><input id="rl-tel" type="tel" value="' + esc(c.tel) + '" autocomplete="off"></div><div class="field"><label for="rl-mail">E-mail</label><input id="rl-mail" type="email" value="' + esc(c.email) + '" autocomplete="off"></div></div>' +
+    '<div class="field"><label>Ton</label><div class="pick" id="rl-ton">' + TONS.map((t, i) => '<button type="button" class="chip' + (i === ton ? ' on' : '') + '" data-t="' + i + '">' + t + '</button>').join("") + '</div></div>' +
+    '<div class="field"><label for="rl-msg">Message (modifiable)</label><textarea class="rl-msg" id="rl-msg">' + esc(texte(x, ton)) + '</textarea></div></div>' +
+    '<div class="rl-send"><a id="rl-sms">SMS</a><a id="rl-wa" target="_blank" rel="noopener">WhatsApp</a><a id="rl-em">E-mail</a></div>' +
+    '<p class="c-hint" id="rl-hint" style="margin:8px 2px 0"></p>' +
+    '<div id="rl-ask" hidden><button class="btn ghost" id="rl-ok">Message envoyé : noter la relance</button></div>' +
+    (x.inv ? '<button class="btn ghost" id="rl-pdf">Préparer la facture en PDF</button>' : '') +
+    (x.env.length || x.recus.length ? '<div class="sub-label">Historique</div>' + x.env.map((e, i) => '<div class="rl-h"><span>Relance du ' + fr(e.d) + '</span><button data-xe="' + i + '" aria-label="Supprimer">×</button></div>').join("") + x.recus.map((e, i) => '<div class="rl-h"><span>' + C.euro(num(e.m)) + ' reçus le ' + fr(e.d) + '</span><button data-xr="' + i + '" aria-label="Supprimer">×</button></div>').join("") : '') +
+    '<button class="btn ghost" data-close>Fermer</button>');
+  const cur = () => ({tel:$("rl-tel").value.trim(), email:$("rl-mail").value.trim()});
+  const upd = () => {
+    const k = window.EBCO.links(cur(), x.l.piece ? "Facture " + x.l.piece : "Règlement en attente", $("rl-msg").value);
+    [["rl-sms", k.sms], ["rl-wa", k.wa], ["rl-em", k.mail]].forEach(([id, h]) => { const a = $(id); a.classList.toggle("off", !h); if (h) a.href = h; else a.removeAttribute("href"); });
+    $("rl-hint").textContent = !k.sms && !k.mail ? "Indiquez le téléphone ou l'e-mail : ils seront gardés pour les prochaines fois." : "Vérifiez votre compte avant d'envoyer : le règlement est peut-être déjà arrivé.";
+  };
+  const keep = () => { if (!who) return; const n = cur(); if (n.tel !== c.tel || n.email !== c.email) { window.EBCO.set(who, n); c.tel = n.tel; c.email = n.email; save(); } };
+  ["rl-tel", "rl-mail", "rl-msg"].forEach(id => $(id).oninput = upd);
+  ["rl-tel", "rl-mail"].forEach(id => $(id).onchange = keep);
+  $("rl-ton").querySelectorAll("button").forEach(b => b.onclick = () => { ton = +b.dataset.t; $("rl-ton").querySelectorAll("button").forEach(y => y.classList.toggle("on", y === b)); $("rl-msg").value = texte(x, ton); upd(); });
+  const sent = () => { keep(); $("rl-ask").hidden = false; };
+  ["rl-sms", "rl-wa", "rl-em"].forEach(id => $(id).addEventListener("click", sent));
+  const st = () => DB().rel[x.key] = DB().rel[x.key] || {};
+  $("rl-ok").onclick = () => { const s = st(); s.env = (s.env || []).concat([{d:P.todayISO()}]); P.closeSheet(); P.toast("Relance notée"); redraw(); };
+  if ($("rl-pdf")) $("rl-pdf").onclick = async () => {
+    const b = $("rl-pdf");
+    if (file) { await shareFile(file, $("rl-msg").value); sent(); return; }
+    b.disabled = true; b.textContent = "Préparation du PDF…";
+    try { file = new File([await window.EBV.pdfBlob(x.inv.num)], "Facture-" + x.inv.num + ".pdf", {type:"application/pdf"}); b.textContent = canShare(file) ? "Partager la facture et le message" : "Télécharger la facture"; }
+    catch (e) { console.warn(e); b.textContent = "Réessayer le PDF"; P.toast("Le PDF n'a pas pu être créé (réseau ?)", 3500); }
+    b.disabled = false;
+  };
+  document.querySelectorAll("#sheet-body [data-xe]").forEach(b => b.onclick = () => { st().env.splice(+b.dataset.xe, 1); redraw(); open(x.key); });
+  document.querySelectorAll("#sheet-body [data-xr]").forEach(b => b.onclick = () => { st().recu.splice(+b.dataset.xr, 1); redraw(); open(x.key); });
+  $("rl-paid").onclick = () => { keep(); paid(x); };
+  upd();
+}
+/* ---------- C'est payé : le mode de paiement est écrit dans la recette (donc dans l'Excel) ---------- */
+function paid(x){
+  P.openSheet('<div class="sh-kind">Impayé</div><h3 class="sh-title">C\'est payé</h3><p class="sh-sub">' + esc(x.nom) + ' · ' + esc(quoi(x)) + '</p><div class="fields sheet-fields">' +
+    '<div class="field"><label>Mode de paiement</label><div class="pick" id="rp-m">' + ["VIREMENT", "ESPECES", "CHEQUE"].map((m, i) => '<button type="button" class="chip' + (i ? '' : ' on') + '" data-m="' + m + '">' + ["Virement", "Espèces", "Chèque"][i] + '</button>').join("") + '</div></div>' +
+    '<div class="field-row"><div class="field"><label for="rp-d">Reçu le</label><input id="rp-d" type="date" value="' + P.todayISO() + '"></div><div class="field"><label for="rp-v">Montant reçu (€)</label><input id="rp-v" type="number" inputmode="decimal" step="0.01" value="' + x.reste + '"></div></div>' +
+    '<p class="c-hint">Si le client n\'a payé qu\'une partie, mettez le montant reçu : le reste demeure dans les impayés.</p><p class="sh-warn" id="rp-err" hidden></p></div>' +
+    '<button class="btn" id="rp-ok">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+  $("rp-m").querySelectorAll("button").forEach(b => b.onclick = () => $("rp-m").querySelectorAll("button").forEach(y => y.classList.toggle("on", y === b)));
+  $("rp-ok").onclick = () => {
+    const err = (m) => { $("rp-err").textContent = m; $("rp-err").hidden = false; };
+    const v = r2(num($("rp-v").value)), d = $("rp-d").value, mode = $("rp-m").querySelector(".on").dataset.m;
+    if (!(v > 0) || !d) return err("Indiquez la date et le montant reçu.");
+    if (v > x.reste + 0.005) return err("C'est plus que le reste dû (" + C.euro(x.reste) + ").");
+    if (v < x.reste - 0.005) { const s = DB().rel[x.key] = DB().rel[x.key] || {}; s.recu = (s.recu || []).concat([{d, m:v, mode}]); P.closeSheet(); P.toast(C.euro(v) + " notés, il reste " + C.euro(x.reste - v), 3500); redraw(); return; }
+    const l = C.lines("rec").find(y => keyOf(y) === x.key && !String(y.mode || "").trim());
+    if (!l) return err("Cette ligne a changé entre-temps. Fermez et rouvrez la liste.");
+    const parts = x.recus.concat([{d, m:v}]);
+    const note = parts.length > 1 ? "Payé en " + parts.length + " fois : " + parts.map(p => C.euro(num(p.m)) + " le " + fr(p.d)).join(", ") : d !== x.d ? "Payé le " + fr(d) : "";
+    C.updateLine("rec", l.r, {date:x.d, piece:l.piece ?? "", tiers:l.tiers ?? "", nature:l.nature ?? "", montant:String(num(l.montant)), mode, datePaie:"", obs:[l.obs, note].filter(z => z != null && String(z).trim() !== "").join(" - ")}, null);
+    delete DB().rel[x.key];
+    P.closeSheet(); P.toast("Payé : c'est noté dans vos recettes", 3000); redraw();
+  };
+}
+
+/* ---------- Partage d'un PDF ---------- */
+const canShare = (f) => { try { return !!(navigator.canShare && navigator.canShare({files:[f]})); } catch (e) { return false; } };
+async function shareFile(file, text){
+  if (canShare(file)) { try { await navigator.share({files:[file], text}); return true; } catch (e) { if (e && e.name === "AbortError") return false; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  P.toast("PDF téléchargé : joignez-le à votre message", 4000); return true;
+}
+/* Contrat prêt : le PDF part par le partage du téléphone (le destinataire se choisit là), les coordonnées sont sous la main */
+function contrat(file, titre, chevaux, partie){
+  const nom = (partie && (partie.nom || partie.raison)) || "", k = window.EBCO.get(nom), c = {tel:(partie && partie.tel) || k.tel, email:(partie && partie.email) || k.email};
+  const msg = "Bonjour" + (nom ? " " + nom : "") + ",\n\nVoici le document « " + titre + " »" + (chevaux.length ? " concernant " + chevaux.join(", ") : "") + ". Merci de le relire et de me le renvoyer signé.\n\nBonne journée,\n" + ((window.EB_CONTRATS || {}).elo && window.EB_CONTRATS.elo.nom || (window.EB_ISSUER || {}).nom || "");
+  const sh = canShare(file);
+  P.openSheet('<div class="sh-kind">Contrats</div><h3 class="sh-title">Envoyer à ' + esc(nom || "votre client") + '</h3><p class="sh-sub">' + (sh ? "Le PDF et le message partent ensemble. Choisissez Mail ou WhatsApp, puis le destinataire." : "Téléchargez le PDF, ouvrez le message, puis joignez le PDF.") + '</p><div class="fields sheet-fields">' +
+    '<div class="field-row"><div class="field"><label for="rc-tel">Téléphone</label><input id="rc-tel" type="tel" value="' + esc(c.tel || "") + '" autocomplete="off"></div><div class="field"><label for="rc-mail">E-mail</label><input id="rc-mail" type="email" value="' + esc(c.email || "") + '" autocomplete="off"></div></div>' +
+    '<div class="field"><label for="rc-msg">Message (modifiable)</label><textarea class="rl-msg" id="rc-msg">' + esc(msg) + '</textarea></div></div>' +
+    '<button class="btn" id="rc-go">' + (sh ? "Partager le contrat" : "Télécharger le PDF") + '</button>' +
+    (sh ? '<button class="btn ghost" id="rc-copy">Copier l\'adresse e-mail</button>' : '<div class="rl-send" style="grid-template-columns:1fr 1fr"><a id="rc-wa" target="_blank" rel="noopener">WhatsApp</a><a id="rc-em">E-mail</a></div>') +
+    '<button class="btn ghost" data-close>Fermer</button>');
+  const cur = () => ({tel:$("rc-tel").value.trim(), email:$("rc-mail").value.trim()});
+  const keep = () => { if (nom) { const n = cur(); if (n.tel !== k.tel || n.email !== k.email) { window.EBCO.set(nom, n); save(); } } };
+  const upd = () => { if (!$("rc-em")) return; const l = window.EBCO.links(cur(), titre + (chevaux.length ? " · " + chevaux.join(", ") : ""), $("rc-msg").value); [["rc-wa", l.wa], ["rc-em", l.mail]].forEach(([id, h]) => { const a = $(id); a.classList.toggle("off", !h); if (h) a.href = h; else a.removeAttribute("href"); }); };
+  ["rc-tel", "rc-mail", "rc-msg"].forEach(id => $(id).oninput = upd); ["rc-tel", "rc-mail"].forEach(id => $(id).onchange = keep);
+  $("rc-go").onclick = () => { keep(); shareFile(file, $("rc-msg").value); };
+  if ($("rc-copy")) $("rc-copy").onclick = async () => { const m = $("rc-mail").value.trim(); if (!m) { P.toast("Indiquez d'abord l'e-mail"); return; } try { await navigator.clipboard.writeText(m); P.toast("Adresse copiée : collez-la dans Mail"); } catch (e) { $("rc-mail").select(); } };
+  keep(); upd();
+}
+window.EBREL = {unpaid, render, home, open, contrat, texte};
+})();
+
+</script>
+<script>
+/* ======== Argent : impayés, argent à venir, calcul avant achat, garder ou vendre ========
+   Onglet « Argent » de la Compta. Lecture seule sur l'Excel : ces écrans ne modifient ni les recettes ni les dépenses.
+   Ce qu'Elo saisit ici (prévisions, solde, calculs gardés) : window.EB_ARGENT, enregistré avec les données dans Dropbox. */
+(function(){
+const C = window.EBC_CORE, P = window.EBP, esc = P.esc, $ = (id) => document.getElementById(id);
+const MSA = 0.08, MOIS_MAX = 1000; /* au-dessus de 1 000 €, une dépense n'est pas « habituelle » (cheval, selle…) */
+const DB = () => { const d = window.EB_ARGENT = window.EB_ARGENT || {}; d.prevu = d.prevu || []; d.achats = d.achats || []; return d; };
+const save = () => { if (window.EBCLOUD) window.EBCLOUD.tick(); };
+const num = (v) => typeof v === "number" ? v : (+String(v == null ? "" : v).replace(",", ".").replace(/\s/g, "") || 0);
+const N = (s) => " " + String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim() + " ";
+const cite = (txt, nom) => N(nom).trim() !== "" && N(txt).includes(N(nom));
+const pad = (n) => String(n).padStart(2, "0"), addM = (m, k) => { const t = +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1 + k; return Math.floor(t / 12) + "-" + pad(t % 12 + 1); };
+const lab = (m) => C.MOIS_LONG[+m.slice(5, 7) - 1] + " " + m.slice(0, 4), fr = (i) => i ? i.split("-").reverse().join("/") : "";
+const e0 = (n) => C.euro0(n), sum = (a, f) => a.reduce((t, x) => t + (f ? f(x) : x), 0);
+const ymOf = (l) => l.ym || (typeof l.date === "number" ? C.serialISO(l.date).slice(0, 7) : "");
+const act = (l) => !window.EBTY || window.EBTY.isAct(l);
+const actifs = () => P.HORSES.filter(h => h.statut !== "Vendu" && !h.depart && !(h.vente && +h.vente.prix > 0));
+const confie = (h) => !!h.prop && h.prop !== "À moi";
+const css = document.createElement("style");
+css.textContent = `.ag-l{display:grid;gap:0}.ag-l>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(212,175,95,.12);font-size:14px}.ag-l>div:first-child{border-top:0}.ag-l>div>span{min-width:0;flex:1}.ag-l small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.ag-l b{font-weight:500;white-space:nowrap}.ag-l .in{color:#9fdc9a}.ag-l .out{color:#f0b9a8}.ag-l .tt{color:var(--gold-light)}.ag-l button{border:0;background:none;color:var(--muted);font-size:20px;min-width:40px;min-height:36px;cursor:pointer}
+.ag-m{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}.ag-m h3{font-family:var(--serif);font-weight:400;font-size:21px;text-transform:capitalize}.ag-m b{font-family:var(--serif);font-weight:400;font-size:21px}.ag-pos{color:#9fdc9a}.ag-neg{color:#f0a08a}
+.ag-c{margin-bottom:12px}.ag-al{border:1px solid var(--pink);border-radius:14px;padding:12px;margin:12px 0;background:#fff;color:var(--page-ink);font-size:14px}
+.ag-tag{display:inline-block;font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid currentColor}.ag-big{font-family:var(--serif);font-size:34px;color:var(--gold-light);line-height:1.1}
+.ag-w{margin:10px 0 0;padding-left:18px;font-size:13px;color:#f3a6e6;display:grid;gap:4px}.ag-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#cp-argent .fields{border-top:0;margin-top:0;padding-top:0;display:grid;gap:14px}#cp-argent .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}#cp-argent .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px}#cp-argent .fields .c-hint{margin:-6px 2px 0}#cp-argent .field input{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);font:inherit;font-size:16px;padding:10px 12px;color-scheme:dark}
+#cp-argent details summary{cursor:pointer;font-size:13px;color:var(--gold-light);padding:8px 0}`;
+document.head.appendChild(css);
+
+/* ---------- Dépenses habituelles : moyenne des 3 derniers mois complets, activité seulement, sans les grosses dépenses ---------- */
+function habit(){
+  const m0 = P.todayISO().slice(0, 7), ms = [1, 2, 3].map(k => addM(m0, -k)), by = {}, now = {v:0};
+  C.lines("dep").forEach(l => { const v = num(l.montant), m = ymOf(l); if (!act(l) || v >= MOIS_MAX) return; if (ms.includes(m)) by[m] = (by[m] || 0) + v; else if (m === m0) now.v += v; });
+  const k = Object.keys(by);
+  return {auto:k.length ? Math.round(sum(Object.values(by)) / k.length / 10) * 10 : 0, mois:k.length, now:now.v};
+}
+const habitVal = (h) => { const s = DB().hab; return s != null && s !== "" ? num(s) : h.auto; };
+
+/* prix d'un soin prévu : le sien, sinon le dernier payé pour le même type */
+function coutSoin(e){
+  if (+e.cout > 0) return {v:+e.cout, est:false};
+  const p = P.added.filter(x => x.kind === "soin" && x.done && +x.cout > 0 && x.path && e.path && x.path[0] === e.path[0]).sort((a, b) => (b.doneDate || b.date).localeCompare(a.doneDate || a.date));
+  const same = p.find(x => x.path.join() === e.path.join()) || p[0];
+  return same ? {v:+same.cout, est:true} : null;
+}
+
+/* ---------- Argent à venir ---------- */
+function plan(){
+  const T = P.todayISO(), m0 = T.slice(0, 7), ms = [0, 1, 2, 3].map(k => addM(m0, k)), last = ms[3], IN = [], OUT = [], hab = habit(), H = habitVal(hab);
+  const rec = C.lines("rec"), dep = C.lines("dep"), rec0 = rec.filter(l => ymOf(l) === m0), dep0 = dep.filter(l => ymOf(l) === m0);
+  const mOf = (d) => d.slice(0, 7) < m0 ? m0 : d.slice(0, 7);
+  /* entrées */
+  window.EBREL.unpaid().forEach(x => IN.push({m:mOf(x.d), lib:x.nom || "Client à préciser", sub:"facture pas encore payée", v:x.reste}));
+  P.added.filter(e => e.kind === "cours" && !e.invoice && +e.tarif > 0 && (e.done || e.date >= T) && e.date.slice(0, 7) <= last).forEach(e => IN.push({m:mOf(e.date), lib:"Cours · " + (e.rider || ""), sub:fr(e.date) + (e.done ? ", à facturer" : ", prévu"), v:+e.tarif}));
+  const hs = actifs();
+  hs.filter(h => confie(h) && h.prop !== "Dépôt-vente" && h.owner && +h.owner.tarif > 0).forEach(h => ms.forEach((m, i) => {
+    if (!i && rec0.some(l => cite(l.nature, h.name) || (h.owner.nom && cite(l.tiers, h.owner.nom)))) return;
+    IN.push({m, lib:h.prop + " · " + h.name, sub:"tarif mensuel", v:+h.owner.tarif}); }));
+  /* sorties connues */
+  const connu = {}; ms.forEach(m => connu[m] = 0);
+  const out = (m, lib, sub, v, k) => { OUT.push({m, lib, sub, v}); if (k) connu[m] += v; };
+  hs.filter(h => +h.lieuCout > 0).forEach(h => ms.forEach((m, i) => {
+    if (!i && dep0.some(l => /PENSION/.test(N(l.nature)) && (cite(l.nature, h.name) || cite(l.tiers, h.lieu) || cite(l.nature, h.lieu)))) return;
+    out(m, "Pension · " + h.name, h.lieu || "", +h.lieuCout, 1); }));
+  let sansPrix = 0;
+  P.added.filter(e => e.kind === "soin" && !e.done && !e.refact && e.date.slice(0, 7) <= last && hs.some(h => h.name === e.horse)).forEach(e => { const c = coutSoin(e); if (!c) { sansPrix++; return; } out(mOf(e.date), (e.path || []).join(" › ") + " · " + e.horse, fr(e.date) + (c.est ? ", prix estimé d'après le dernier" : ""), c.v, 1); });
+  dep.forEach(l => { const d = typeof l.datePaie === "number" ? C.serialISO(l.datePaie) : ""; if (d > T && d.slice(0, 7) <= last && num(l.montant) > 0) out(d.slice(0, 7), String(l.nature || l.tiers || "Dépense"), "à payer le " + fr(d), num(l.montant), 0); });
+  const msa = window.EBMSA ? window.EBMSA.due().total : 0; if (msa > 0) out(m0, "MSA à mettre de côté", "8 % des recettes, mois pas encore virés", msa, 0);
+  ms.forEach((m, i) => { const r = Math.max(0, H - connu[m] - (i ? 0 : hab.now)); if (r >= 1) OUT.push({m, lib:connu[m] ? "Autres dépenses habituelles" : "Dépenses habituelles", sub:"d'après vos 3 derniers mois", v:r, hab:true}); });
+  /* prévisions ajoutées par Elo */
+  DB().prevu.forEach(p => ms.forEach(m => { if (p.rep ? m >= p.m : m === p.m) (p.sens === "in" ? IN : OUT).push({m, lib:p.lib, sub:p.rep ? "prévu, chaque mois" : "prévu", v:num(p.v), id:p.id}); }));
+  let s = DB().solde && DB().solde.v !== "" ? num(DB().solde.v) : null;
+  const mois = ms.map(m => { const a = IN.filter(x => x.m === m), b = OUT.filter(x => x.m === m), ti = sum(a, x => x.v), to = sum(b, x => x.v); if (s != null) s += ti - to; return {m, IN:a, OUT:b, ti, to, net:ti - to, solde:s}; });
+  return {mois, hab, H, sansPrix, tin:sum(IN, x => x.v), tout:sum(OUT, x => x.v), passes:DB().prevu.filter(p => !p.rep && p.m < m0)};
+}
+/* ventes possibles : montrées à part, jamais comptées tant qu'Elo ne le demande pas */
+function ventes(){
+  return actifs().filter(h => +h.revente > 0 && (h.statut === "À vendre" || h.acheteurs.length)).map(h => {
+    const px = +h.revente;
+    if (h.prop === "Dépôt-vente") return {h, v:px * num(h.owner.commission) / 100, sub:"votre commission de " + num(h.owner.commission) + " %"};
+    if (h.prop === "Investisseur") return {h, v:fin(h).pourMoi, sub:"votre part après partage"};
+    return confie(h) ? null : {h, v:px, sub:"prix visé"};
+  }).filter(x => x && x.v > 0 && !DB().prevu.some(p => p.vente === x.h.name));
+}
+function viewVenir(box){
+  const p = plan(), S = DB().solde, vs = ventes(), bas = p.mois.find(x => x.solde != null && x.solde < 0);
+  let h = '<div class="cp-kpis"><div><span>À rentrer</span><b>' + e0(p.tin) + '</b></div><div><span>À sortir</span><b>' + e0(p.tout) + '</b></div><div class="' + (p.tin < p.tout ? 'neg' : 'pos') + '"><span>Différence</span><b>' + e0(p.tin - p.tout) + '</b></div></div>';
+  if (bas) h += '<div class="ag-al"><b>Attention :</b> à ce rythme, le compte passe sous zéro en ' + lab(bas.m) + ' (' + e0(bas.solde) + ').</div>';
+  h += '<div class="ag-row"><button class="cal-pill" id="ag-add">+ Prévoir une entrée ou une sortie</button><button class="cal-pill" id="ag-solde">' + (S ? 'Sur le compte : ' + e0(num(S.v)) + ' (' + fr(S.d).slice(0, 5) + ')' : 'Indiquer ce qu\'il y a sur le compte') + '</button></div>';
+  h += '<div class="sub-label">Ce mois-ci et les 3 suivants</div>';
+  const li = (x, c) => '<div><span>' + esc(x.lib) + '<small>' + esc(x.sub) + '</small></span><b class="' + c + '">' + (c === "in" ? "+ " : "− ") + e0(x.v) + '</b>' + (x.id ? '<button data-pd="' + x.id + '" aria-label="Supprimer">×</button>' : x.hab ? '<button data-hab aria-label="Modifier" style="font-size:15px">✎</button>' : '') + '</div>';
+  p.mois.forEach((m, i) => { h += '<div class="form-card ag-c"><div class="ag-m"><h3>' + (i ? '' : 'Fin ') + esc(lab(m.m)) + '</h3><b class="' + (m.net < 0 ? 'ag-neg' : 'ag-pos') + '">' + (m.net > 0 ? '+ ' : '') + e0(m.net) + '</b></div>' + (m.solde != null ? '<p class="fin-note" style="margin:0 0 6px">Sur le compte à la fin du mois : <b>' + e0(m.solde) + '</b></p>' : '') + '<details' + (i ? '' : ' open') + '><summary>+ ' + e0(m.ti) + ' et − ' + e0(m.to) + ', voir le détail</summary><div class="ag-l">' + m.IN.map(x => li(x, "in")).join("") + m.OUT.map(x => li(x, "out")).join("") + '</div></details></div>'; });
+  if (vs.length) h += '<div class="sub-label">Si vous vendez (pas compté)</div><div class="form-card"><div class="ag-l">' + vs.map((x, i) => '<div><span>' + esc(x.h.name) + '<small>' + esc(x.sub) + '</small></span><b class="tt">' + e0(x.v) + '</b><button data-vt="' + i + '" style="font-size:13px;color:var(--gold-light)">Compter</button></div>').join("") + '</div></div>';
+  if (p.passes.length) h += '<div class="sub-label">Prévisions passées</div><div class="form-card"><div class="ag-l">' + p.passes.map(x => '<div><span>' + esc(x.lib) + '<small>' + esc(lab(x.m)) + '</small></span><b>' + e0(num(x.v)) + '</b><button data-pd="' + x.id + '" aria-label="Supprimer">×</button></div>').join("") + '</div></div>';
+  h += '<p class="c-hint" style="margin-top:12px;color:var(--page-muted)">C\'est une estimation. Dépenses habituelles : moyenne de vos ' + (p.hab.mois || 3) + ' derniers mois complets, sans les lignes de 1 000 € et plus.' + (p.sansPrix ? ' ' + p.sansPrix + ' soin' + (p.sansPrix > 1 ? 's' : '') + ' prévu' + (p.sansPrix > 1 ? 's' : '') + ' sans prix connu : pas compté' + (p.sansPrix > 1 ? 's' : '') + '.' : '') + ' Le retrait perso et les dettes ne sont pas comptés, ajoutez-les si besoin.</p>';
+  box.innerHTML = h;
+  $("ag-add").onclick = () => prevoir({}); $("ag-solde").onclick = () => petit("Sur le compte aujourd'hui", "Regardez votre banque et recopiez le solde.", S ? S.v : "", (v) => { DB().solde = v === "" ? null : {v:num(v), d:P.todayISO()}; });
+  box.querySelectorAll("[data-pd]").forEach(b => b.onclick = () => { DB().prevu = DB().prevu.filter(x => x.id !== b.dataset.pd); save(); redraw(); P.toast("Prévision supprimée"); });
+  box.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => petit("Dépenses habituelles par mois", "Pension et soins compris. Calculé d'après votre tableau : " + e0(p.hab.auto) + ". Laissez vide pour garder ce calcul.", DB().hab ?? "", (v) => { DB().hab = v === "" ? null : num(v); }));
+  box.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => { const x = vs[+b.dataset.vt]; prevoir({sens:"in", lib:"Vente " + x.h.name, v:Math.round(x.v), m:addM(P.todayISO().slice(0, 7), 1), vente:x.h.name}); });
+}
+function petit(titre, sub, v, ok){
+  P.openSheet('<div class="sh-kind">Argent à venir</div><h3 class="sh-title">' + titre + '</h3><p class="sh-sub">' + sub + '</p><div class="fields sheet-fields"><div class="field"><label for="ag-v">Montant (€)</label><input id="ag-v" type="number" inputmode="decimal" step="0.01" value="' + esc(v) + '"></div></div><button class="btn" id="ag-ok">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+  $("ag-ok").onclick = () => { ok($("ag-v").value.trim()); save(); P.closeSheet(); redraw(); };
+}
+function prevoir(o){
+  const m0 = P.todayISO().slice(0, 7), ms = [0, 1, 2, 3].map(k => addM(m0, k)); let sens = o.sens || "out", m = o.m || ms[0];
+  const ch = (id, a, on) => '<div class="pick" id="' + id + '">' + a.map(([v, l]) => '<button type="button" class="chip' + (v === on ? ' on' : '') + '" data-v="' + v + '">' + esc(l) + '</button>').join("") + '</div>';
+  P.openSheet('<div class="sh-kind">Argent à venir</div><h3 class="sh-title">Prévoir</h3><div class="fields sheet-fields"><div class="field"><label>Sens</label>' + ch("ag-s", [["out", "Ça sort"], ["in", "Ça rentre"]], sens) + '</div>' +
+    '<div class="field"><label for="ag-lib">Quoi *</label><input id="ag-lib" value="' + esc(o.lib || "") + '" placeholder="Ex. foin, acompte, retrait perso" autocomplete="off"></div><div class="field"><label for="ag-v">Montant (€) *</label><input id="ag-v" type="number" inputmode="decimal" step="0.01" value="' + esc(o.v || "") + '"></div>' +
+    '<div class="field"><label>Mois</label>' + ch("ag-mo", ms.map(x => [x, lab(x)]), m) + '</div><label class="sh-done"><input type="checkbox" id="ag-rep"><span>Chaque mois à partir de là</span></label></div><button class="btn" id="ag-ok">Ajouter</button><button class="btn ghost" data-close>Annuler</button>');
+  [["ag-s", (v) => sens = v], ["ag-mo", (v) => m = v]].forEach(([id, f]) => $(id).querySelectorAll("button").forEach(b => b.onclick = () => { f(b.dataset.v); $(id).querySelectorAll("button").forEach(y => y.classList.toggle("on", y === b)); }));
+  $("ag-ok").onclick = () => { const lib = $("ag-lib").value.trim(), v = num($("ag-v").value); if (!lib || !(v > 0)) { P.toast("Indiquez quoi et combien"); return; }
+    DB().prevu.push(Object.assign({id:"p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), sens, lib, v, m, rep:$("ag-rep").checked}, o.vente ? {vente:o.vente} : {})); save(); P.closeSheet(); redraw(); };
+}
+
+/* ---------- Calcul avant achat ---------- */
+const VIDE = {nom:"", demande:"", revente:"", duree:"4", mois:"", transport:"", visite:"", autres:"", marge:""};
+let A = Object.assign({}, VIDE), Aid = null;
+function calcAchat(a){
+  const rv = num(a.revente), msa = rv * MSA, d = num(a.duree), fpm = num(a.mois), fixes = num(a.transport) + num(a.visite) + num(a.autres), mg = num(a.marge), brut = rv - msa - fixes - d * fpm - mg;
+  return {ok:rv > 0 && d > 0, msa, garde:d * fpm, fixes, max:Math.floor(brut / 10) * 10, plus3:Math.floor((brut - 3 * fpm) / 10) * 10, zero:Math.floor((brut + mg) / 10) * 10, gain:num(a.demande) > 0 ? brut + mg - num(a.demande) : null};
+}
+function parCheval(){ const n = actifs().length, h = habit(); return n && h.auto ? {v:Math.round(habitVal(h) / n / 10) * 10, n} : null; }
+function viewAchat(box){
+  const pc = parCheval(); if (!A.mois && pc && !Aid) A.mois = String(pc.v);
+  const f = (k, l, ph) => '<div class="field"><label for="ac-' + k + '">' + l + '</label><input id="ac-' + k + '" data-a="' + k + '" ' + (k === "nom" ? '' : 'type="number" inputmode="decimal" ') + 'value="' + esc(A[k]) + '" placeholder="' + (ph || "") + '" autocomplete="off"></div>';
+  box.innerHTML = '<div id="ac-res"></div><div class="sub-label">Le cheval</div><div class="form-card"><div class="fields sheet-fields">' + f("nom", "Nom (pour garder le calcul)") +
+    '<div class="field-row">' + f("demande", "Prix demandé (€)") + f("revente", "Prix de revente prévu (€) *") + '</div><div class="field-row">' + f("duree", "Revendu dans (mois) *") + f("marge", "Ce que vous voulez gagner (€)") + '</div>' +
+    f("mois", "Frais par mois (€) : pension, soins, maréchal…") + (pc ? '<p class="c-hint">Vos dépenses courantes divisées par vos ' + pc.n + ' chevaux : environ ' + e0(pc.v) + ' par mois.</p>' : '') +
+    '<div class="field-row">' + f("transport", "Transport (€)") + f("visite", "Visite véto (€)") + '</div>' + f("autres", "Autres frais (€)", "photos, annonces, débourrage…") + '</div></div>' +
+    '<div class="ag-row"><button class="cal-pill" id="ac-keep">Garder ce calcul</button><button class="cal-pill" id="ac-new">Nouveau</button></div>' +
+    (DB().achats.length ? '<div class="sub-label">Calculs gardés</div><div class="form-card"><div class="ag-l">' + DB().achats.map(x => { const r = calcAchat(x.a); return '<div><span data-ao="' + x.id + '" style="cursor:pointer;flex:1">' + esc(x.a.nom || "Sans nom") + '<small>' + fr(x.d) + (num(x.a.demande) ? ' · demandé ' + e0(num(x.a.demande)) : '') + '</small></span><b class="tt">max ' + e0(Math.max(0, r.max)) + '</b><button data-ad="' + x.id + '" aria-label="Supprimer">×</button></div>'; }).join("") + '</div></div>' : '');
+  const res = () => {
+    const r = calcAchat(A), dem = num(A.demande), el = $("ac-res");
+    if (!r.ok) { el.innerHTML = '<div class="form-card"><p class="hv-empty" style="margin:0">Indiquez le prix de revente prévu et la durée : le prix à ne pas dépasser s\'affiche ici.</p></div>'; return; }
+    el.innerHTML = '<div class="form-card"><p class="fin-note" style="margin:0 0 4px">Prix à ne pas dépasser</p><div class="ag-big">' + (r.max > 0 ? e0(r.max) : "N'achetez pas") + '</div>' +
+      (r.max <= 0 ? '<p class="fin-note">Avec ces chiffres, même un cheval donné ne laisse pas le gain voulu.</p>' : dem ? '<p class="fin-note">' + (dem <= r.max ? '<b class="ag-pos">Le prix demandé passe</b> : il vous resterait ' + e0(r.gain) + '.' : '<b class="ag-neg">Trop cher de ' + e0(dem - r.max) + '</b> : au prix demandé, ' + (r.gain >= 0 ? 'il vous resterait ' + e0(r.gain) : 'vous perdriez ' + e0(-r.gain)) + '.') + '</p>' : '') +
+      '<div class="ag-l" style="margin-top:8px"><div><span>Revente</span><b class="in">+ ' + e0(num(A.revente)) + '</b></div><div><span>MSA (8 %)</span><b class="out">− ' + e0(r.msa) + '</b></div><div><span>' + esc(A.duree) + ' mois de frais</span><b class="out">− ' + e0(r.garde) + '</b></div><div><span>Transport, visite, autres</span><b class="out">− ' + e0(r.fixes) + '</b></div><div><span>Votre gain</span><b class="tt">− ' + e0(num(A.marge)) + '</b></div></div>' +
+      '<p class="fin-note">S\'il met 3 mois de plus à se vendre, le maximum tombe à <b>' + e0(Math.max(0, r.plus3)) + '</b>. Au-dessus de <b>' + e0(Math.max(0, r.zero)) + '</b>, vous perdez de l\'argent.' + (num(A.mois) ? '' : ' <b class="ag-neg">Aucun frais par mois saisi : le résultat est trop optimiste.</b>') + ' Impôt sur le revenu non compté.</p></div>';
+  };
+  box.querySelectorAll("[data-a]").forEach(i => i.oninput = () => { A[i.dataset.a] = i.value; res(); });
+  $("ac-keep").onclick = () => { if (!calcAchat(A).ok) { P.toast("Indiquez d'abord la revente et la durée"); return; } const o = DB().achats.find(x => x.id === Aid); if (o) { o.a = Object.assign({}, A); o.d = P.todayISO(); } else { Aid = "a" + Date.now().toString(36); DB().achats.unshift({id:Aid, d:P.todayISO(), a:Object.assign({}, A)}); } save(); redraw(); P.toast("Calcul gardé"); };
+  $("ac-new").onclick = () => { A = Object.assign({}, VIDE); Aid = null; redraw(); };
+  box.querySelectorAll("[data-ao]").forEach(b => b.onclick = () => { const o = DB().achats.find(x => x.id === b.dataset.ao); A = Object.assign({}, VIDE, o.a); Aid = o.id; redraw(); window.scrollTo(0, 0); });
+  box.querySelectorAll("[data-ad]").forEach(b => b.onclick = () => { DB().achats = DB().achats.filter(x => x.id !== b.dataset.ad); if (Aid === b.dataset.ad) Aid = null; save(); redraw(); P.toast("Calcul supprimé"); });
+  res();
+}
+
+/* ---------- Je garde ou je vends ? ---------- */
+function fin(h){ const had = h.inv, d = window.EBH.invData(h); if (!had) delete h.inv; return d; }
+function garde(h){
+  const T = P.todayISO(), d = fin(h), inv = h.prop === "Investisseur", px = +h.revente || 0, part = inv ? .5 : 1;
+  const jours = h.arrivee ? Math.max(0, Math.round((P.parseISO(T) - P.parseISO(h.arrivee)) / 864e5)) : 0, mois = Math.max(1, jours / 30.4);
+  const achat = +h.achat || 0, frais = d.tInv + d.tMoi - achat, lieu = sum(d.moi.filter(x => x.auto && +h.lieuCout > 0 && / mois × /.test(x.lib)), x => +x.montant || 0);
+  const parMois = (frais - lieu) / mois + (+h.lieuCout || 0);
+  /* recettes notées dans Finances et pas déjà reprises dans le suivi */
+  const rec = d.tRec + (inv ? 0 : sum(h.recettes || [], r => +r.montant || 0));
+  const net = (p) => inv ? (p + rec - d.tInv - d.tMoi) / 2 : p * (1 - MSA) + rec - d.tInv - d.tMoi;
+  const offre = Math.max(0, ...(h.acheteurs || []).filter(a => a.statut !== "Refus").map(a => +a.offre || 0));
+  /* ce qui manque */
+  const bloque = [], doute = [], soins = P.added.filter(e => e.kind === "soin" && e.horse === h.name && e.done);
+  if (h.achat === "" || h.achat == null) bloque.push("le prix d'achat"); if (!px) bloque.push("le prix de revente visé"); if (!h.arrivee) bloque.push("la date d'arrivée");
+  if (!(+h.lieuCout > 0) && !/PARC/.test(N(h.lieu))) bloque.push("le coût de la pension par mois");
+  const sans = soins.filter(e => !(+e.cout > 0) && !e.refact).length; if (sans) doute.push(sans + " soin" + (sans > 1 ? "s faits" : " fait") + " sans prix");
+  if (jours > 60 && !soins.some(e => /FERRAGE|PARAGE|MARECHAL|PIED/.test(N((e.path || []).join(" ")))) && !(h.depenses || []).some(x => /FERRAGE|PARAGE|MARECHAL/.test(N(x.lib)))) doute.push("aucun maréchal noté");
+  /* comparaison avec la compta : lignes qui citent ce cheval (partagées si elles en citent plusieurs) */
+  let cpt = 0, cptAchat = 0;
+  C.lines("dep").forEach(l => { const n = String(l.nature || ""); if (!cite(n, h.name)) return; if (h.arrivee && ymOf(l) < addM(h.arrivee.slice(0, 7), -1)) return; const v = num(l.montant) / Math.max(1, P.HORSES.filter(x => cite(n, x.name)).length); if (/ACHAT|RESA|RESERVATION/.test(N(n))) cptAchat += v; else if (!/PENSION/.test(N(n))) cpt += v; });
+  if (cpt > frais - lieu + 20) doute.push("votre compta cite " + e0(cpt) + " de frais pour " + h.name + ", sa fiche en a " + e0(frais - lieu));
+  if (parMois < 1 && !doute.length) doute.push("aucun frais noté");
+  const g = net(px), perte = parMois * part, reste = perte > 0 ? g / perte : Infinity;
+  let avis = "", ton = "";
+  if (!bloque.length) { if (g <= 0) { avis = "À vendre : au prix visé, vous ne gagnez plus rien"; ton = "neg"; } else if (reste <= 2) { avis = "À vendre vite"; ton = "neg"; } else if (reste <= 5) { avis = "Fixez une date de vente"; ton = "mid"; } else { avis = "Vous avez le temps"; ton = "pos"; } }
+  if (ton === "pos" && doute.length) { avis = "À confirmer : frais incomplets"; ton = "mid"; }
+  const fin0 = isFinite(reste) && reste > 0 && reste < 60 ? addM(T.slice(0, 7), Math.floor(reste)) : "";
+  return {h, inv, bloque, doute, cptAchat, px, gain:g, parMois, perte, reste, fin:fin0, offre, gainOffre:offre ? net(offre) : null, plus3:Math.ceil(3 * parMois / (inv ? 1 : 1 - MSA) / 10) * 10, avis, ton, engage:d.tInv + d.tMoi};
+}
+function viewGarde(box){
+  const L = actifs().filter(h => !confie(h) || h.prop === "Investisseur").map(garde).sort((a, b) => (a.bloque.length ? 1 : 0) - (b.bloque.length ? 1 : 0) || a.reste - b.reste);
+  const li = (a, b, c) => '<div><span>' + a + '</span><b class="' + (c || "tt") + '">' + b + '</b></div>';
+  box.innerHTML = L.length ? L.map(x => { const n = esc(x.h.name);
+    if (x.bloque.length) return '<div class="form-card ag-c"><div class="ag-m"><h3 style="text-transform:none">' + n + '</h3><span class="ag-tag" style="color:var(--muted)">Incomplet</span></div><p class="fin-note" style="margin:0">Il manque : ' + esc(x.bloque.join(", ")) + '.' + (x.bloque.includes("le prix d'achat") && x.cptAchat ? ' Dans votre compta, je trouve ' + e0(x.cptAchat) + ' d\'achat à son nom.' : '') + '</p><div class="ag-row"><button class="cal-pill" data-hf="' + n + '">Compléter sa fiche</button></div></div>';
+    return '<div class="form-card ag-c"><div class="ag-m"><h3 style="text-transform:none">' + n + '</h3><b class="' + (x.gain < 0 ? 'ag-neg' : 'ag-pos') + '">' + (x.gain > 0 ? '+ ' : '') + e0(x.gain) + '</b></div><span class="ag-tag ' + (x.ton === "neg" ? "ag-neg" : x.ton === "pos" ? "ag-pos" : "") + '"' + (x.ton === "mid" ? ' style="color:var(--gold-light)"' : '') + '>' + x.avis + '</span>' +
+      '<div class="ag-l" style="margin-top:10px">' + li("Vendu aujourd'hui à " + e0(x.px) + (x.inv ? "<small>votre moitié, avant MSA</small>" : "<small>tous frais payés, MSA de 8 % déduite</small>"), e0(x.gain), x.gain < 0 ? "out" : "in") + (x.offre && x.offre !== x.px ? li("Vendu à la meilleure offre, " + e0(x.offre), e0(x.gainOffre), x.gainOffre < 0 ? "out" : "in") : '') + li("Il coûte par mois", e0(x.parMois), "out") + (x.gain > 0 ? li("Il ne rapporte plus rien à partir de", x.fin ? esc(lab(x.fin)) : "plus de 5 ans") : '') + li("Garder 3 mois de plus : il doit se vendre", "+ " + e0(x.plus3)) + '</div>' +
+      (x.doute.length ? '<ul class="ag-w">' + x.doute.map(w => '<li>' + esc(w) + '</li>').join("") + '</ul><p class="fin-note" style="margin-top:6px">Le vrai gain est donc sans doute plus bas.</p>' : '') + '<div class="ag-row"><button class="cal-pill" data-hf="' + n + '">Ouvrir ses finances</button></div></div>'; }).join("") : '<p class="hv-empty">Aucun cheval à vous en ce moment.</p>';
+  box.innerHTML += '<p class="c-hint" style="margin-top:12px;color:var(--page-muted)">Calculé sur les frais notés dans chaque fiche. Les chevaux des autres propriétaires n\'y sont pas. Impôt sur le revenu non compté.</p>';
+  box.querySelectorAll("[data-hf]").forEach(b => b.onclick = () => window.EBH.openTab(b.dataset.hf, "finances"));
+}
+
+/* ---------- Page ---------- */
+let sub = "impayes", root = null;
+const VUES = [["impayes", "Impayés"], ["venir", "Argent à venir"], ["achat", "Avant d'acheter"], ["garde", "Je garde ou je vends"]];
+function render(el){
+  root = el || root; if (!root) return;
+  root.innerHTML = '<div class="filters hv-filters" id="ag-nav" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none">' + VUES.map(([k, n]) => '<button class="chip' + (k === sub ? ' on' : '') + '" data-ag="' + k + '">' + n + '</button>').join("") + '</div><div id="ag-body"></div>';
+  root.querySelectorAll("[data-ag]").forEach(b => b.onclick = () => { sub = b.dataset.ag; render(); });
+  const on = root.querySelector(".chip.on"), nav = $("ag-nav"); nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 60);
+  const box = $("ag-body");
+  if (sub === "impayes") window.EBREL.render(box); else if (sub === "venir") viewVenir(box); else if (sub === "achat") viewAchat(box); else viewGarde(box);
+}
+const redraw = () => { if (root && !root.hidden) render(); };
+window.EBARG = {render, go:(v) => { sub = v; }, plan, garde, calcAchat, habit};
+})();
+
+</script>
+<script>
 /* ======== Créer une facture client dans l'appli (vente, pension, travail, transport, cours…) ========
    À l'enregistrement : la facture est créée (même présentation que les factures de cours), puis la recette est remplie toute seule
    (date, n° de pièce, client, nature, montant, mode, facture jointe).
@@ -6392,6 +6827,7 @@ function clients(){
 let L = [];
 function open(){
   const T = P.todayISO(), cl = clients();
+  window.EBCO.names().forEach(n => { const k = up(n); if (!cl.has(k)) cl.set(k, window.EBCO.get(n)); });
   L = [{t:"", des:"", cheval:"", qte:1, pu:""}];
   const hs = P.HORSES.map(h => h.name);
   const f = (id, l, v, type, extra) => '<div class="field"><label for="' + id + '">' + l + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(v || "") + '" autocomplete="off"' + (extra || "") + '></div>';
@@ -6400,6 +6836,7 @@ function open(){
     '<div class="field-row">' + f("fa-num", "Numéro de facture", nextNum(T)) + f("fa-date", "Date de la facture", T, "date") + '</div>' +
     f("fa-cli", "Client *", "", "text", ' list="fa-cl"') + '<datalist id="fa-cl">' + [...cl.values()].map(c => '<option value="' + esc(c.nom) + '">').join("") + '</datalist>' +
     f("fa-adr", "Adresse", "") + '<div class="field-row">' + f("fa-cp", "Code postal", "") + f("fa-ville", "Ville", "") + '</div>' +
+    '<div class="field-row">' + f("fa-tel", "Téléphone", "", "tel") + f("fa-mail", "E-mail", "", "email") + '</div>' +
     f("fa-pd", "Date de la prestation", T, "date") +
     '<datalist id="fa-hl">' + hs.map(h => '<option value="' + esc(h) + '">').join("") + '</datalist>' +
     '<div id="fa-lines"></div><button type="button" class="cal-pill" id="fa-addl" style="margin-bottom:10px">+ Ajouter une ligne</button>' +
@@ -6407,7 +6844,7 @@ function open(){
     '<div class="field"><label for="fa-mode">Mode de paiement (pour la recette)</label><select id="fa-mode" style="width:100%;font:inherit;padding:10px;border-radius:12px;background:var(--card2);color:var(--text);border:1px solid var(--line-strong)"><option value="">Pas encore payé</option><option>VIREMENT</option><option>ESPECES</option><option>CHEQUE</option></select></div>' +
     '<div id="fa-dup"></div><p class="sh-warn" id="fa-err" hidden></p></div>' +
     '<button class="btn" id="fa-ok">Créer la facture</button><button class="btn ghost" data-close>Annuler</button>');
-  $("fa-cli").oninput = () => { const c = cl.get(up($("fa-cli").value)); if (c) { if (!$("fa-adr").value) $("fa-adr").value = c.adresse || ""; if (!$("fa-cp").value) $("fa-cp").value = c.cp || ""; if (!$("fa-ville").value) $("fa-ville").value = c.ville || ""; } dup(); };
+  $("fa-cli").oninput = () => { const c = cl.get(up($("fa-cli").value)); if (c) { if (!$("fa-adr").value) $("fa-adr").value = c.adresse || ""; if (!$("fa-cp").value) $("fa-cp").value = c.cp || ""; if (!$("fa-ville").value) $("fa-ville").value = c.ville || ""; const k = window.EBCO.get(c.nom); if (!$("fa-tel").value) $("fa-tel").value = k.tel; if (!$("fa-mail").value) $("fa-mail").value = k.email; } dup(); };
   $("fa-date").onchange = () => { const n = $("fa-num"); if (/^EBV-\d{4}-\d+$/.test(n.value) && n.value.slice(4, 8) !== $("fa-date").value.slice(0, 4)) n.value = nextNum($("fa-date").value); dup(); };
   $("fa-pd").onchange = dup;
   $("fa-addl").onclick = () => { L.push({t:"", des:"", cheval:L[L.length - 1].cheval, qte:1, pu:""}); lines(); };
@@ -6476,6 +6913,7 @@ function save(){
   const pick = document.querySelector('input[name="fa-dst"]:checked'), dst = pick && +pick.value >= 0 ? plan.cands[+pick.value] : null;
   const res = V.make({num:$("fa-num").value, date, client:{prenom:cli, nom:"", adresse:$("fa-adr").value.trim(), cp:$("fa-cp").value.trim(), ville:$("fa-ville").value.trim()}, des:ls.map(x => x.des).join(" + "), cheval:[...new Set(ls.map(x => x.cheval).filter(Boolean))].join(", "), qte:1, pu:plan.tot});
   if (res.error) return err(res.error);
+  { const o = {}; [["tel", "fa-tel"], ["email", "fa-mail"], ["adresse", "fa-adr"], ["cp", "fa-cp"], ["ville", "fa-ville"]].forEach(([k, id]) => { const v = $(id).value.trim(); if (v) o[k] = v; }); window.EBCO.set(cli, o); }
   const inv = V.INVOICES[res.num]; inv.pdate = pd; inv.lines = ls;
   const att = {inv:res.num, name:"Facture " + res.num}, mode = $("fa-mode").value;
   const montant = String(useResa ? plan.rest : plan.tot);
@@ -7393,10 +7831,10 @@ function open(id, draft){
   data._id = draft ? draft.id : null; pend = null;
   /* ancien champ « Fait à » rangé dans f.lieu (même nom que le lieu d'hébergement) */
   if (draft && data.f && !data.f.faitA && data.f.lieu && !cur.form.some(s => s && (s.fields || []).some(x => x && x.k === "lieu"))) data.f.faitA = data.f.lieu;
-  root().innerHTML = '<div class="ct-bar"><button class="ct-btn" id="ct-back">‹ Contrats</button><h2>' + esc(cur.titre) + '</h2><button class="ct-btn dk" id="ct-save">Enregistrer</button><button class="ct-btn" id="ct-file">Ranger dans une fiche</button><button class="ct-btn pk" id="ct-pdf">Créer le PDF</button></div>' +
+  root().innerHTML = '<div class="ct-bar"><button class="ct-btn" id="ct-back">‹ Contrats</button><h2>' + esc(cur.titre) + '</h2><button class="ct-btn dk" id="ct-save">Enregistrer</button><button class="ct-btn" id="ct-file">Ranger dans une fiche</button><button class="ct-btn pk" id="ct-pdf">Créer le PDF</button><button class="ct-btn pk" id="ct-send">Envoyer au client</button></div>' +
     '<div class="ct-tabs"><button data-v="form" class="on">Remplir</button><button data-v="prev">Aperçu</button></div>' +
     '<div class="ct-ed" data-v="form"><div class="ct-form" id="ct-form"></div><div class="ct-prev" id="ct-prev"></div></div>';
-  $("ct-back").onclick = () => { keep(); home(); }; $("ct-save").onclick = () => { keep(); P.toast("Contrat enregistré"); }; $("ct-pdf").onclick = pdf; $("ct-file").onclick = fileSheet;
+  $("ct-back").onclick = () => { keep(); home(); }; $("ct-save").onclick = () => { keep(); P.toast("Contrat enregistré"); }; $("ct-pdf").onclick = () => pdf(); $("ct-send").onclick = () => pdf(true); $("ct-file").onclick = fileSheet;
   root().querySelectorAll(".ct-tabs button").forEach(b => b.onclick = () => { root().querySelectorAll(".ct-tabs button").forEach(x => x.classList.toggle("on", x === b)); root().querySelector(".ct-ed").dataset.v = b.dataset.v; fit(); window.scrollTo(0, 0); });
   drawForm(); preview(); window.scrollTo(0, 0);
 }
@@ -7484,20 +7922,21 @@ async function build(){
   return {blob, name, hz, file: new File([blob], name, {type: "application/pdf"})};
 }
 const clean = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w -]+/g, "").trim().replace(/\s+/g, "-");
-async function pdf(){
-  const b = $("ct-pdf"); b.disabled = true; b.textContent = "Préparation…";
+async function pdf(send){
+  const b = $(send ? "ct-send" : "ct-pdf"); b.disabled = true; b.textContent = "Préparation…";
   try {
     const {blob, name, hz, file} = await build();
     /* rangé dans Documents › Contrats de chaque cheval du contrat (s'il est dans l'appli) */
     const linked = [];
-    hz.forEach(n => { const h = P.HORSES.find(x => String(x.name).trim().toLowerCase() === String(n).trim().toLowerCase()); if (!h) return; h.docs = h.docs || [];
+    hz.forEach(n => { const h = P.HORSES.find(x => String(x.name).trim().toLowerCase() === String(n).trim().toLowerCase()); if (!h) return; h.docs = (h.docs || []).filter(x => !(x.name === name && x.type === "Contrats"));
       h.docs.push({type: "Contrats", name, mime: "application/pdf", url: URL.createObjectURL(file), file, date: today()}); linked.push(h.name); });
     keep({pdf: today()});
     P.toast(linked.length ? "PDF rangé dans les documents de " + linked.join(", ") : "PDF créé (cheval absent de l'appli : non rangé)", 3500);
+    if (send) { window.EBREL.contrat(file, cur.titre.split(" — ")[0], hz, data.client && (data.client.nom || data.client.raison) ? data.client : data.proprio); return; }
     try { if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: name}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   } catch (e) { console.warn(e); P.toast("Le PDF n'a pas pu être créé (réseau ?). Réessaie dans un instant.", 4000); }
-  finally { b.disabled = false; b.textContent = "Créer le PDF"; }
+  finally { b.disabled = false; b.textContent = send ? "Envoyer au client" : "Créer le PDF"; }
 }
 
 /* ---------- Champs ---------- */
@@ -7962,6 +8401,7 @@ css.textContent = `
 .pg-nt button.on{background:var(--gold-grad);color:#1a1408;border-color:transparent}.pg-nt button.on small{color:#1a1408}
 .pg-ask{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:25;max-width:520px;margin:0 auto;padding:12px 14px 14px;border-radius:18px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line-strong);color:var(--text);box-shadow:0 12px 34px rgba(0,0,0,.4)}
 .pg-ask[hidden]{display:none}.pg-ask p{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;margin:0 0 8px}
+.pg-dic{font:inherit;font-size:15px;font-weight:600;width:100%;min-height:48px;margin-top:10px;border:0;border-radius:12px;background:var(--gold-grad);color:#1a1408;cursor:pointer}
 .pg-ask p button{font:inherit;font-size:13px;border:0;background:none;color:var(--gold-light);cursor:pointer;padding:6px}
 .pg-f{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .pg-f .chip{font:inherit;font-size:12.5px;padding:7px 12px;border-radius:999px;border:1px solid var(--line-strong);background:none;color:var(--text);cursor:pointer}
@@ -8028,21 +8468,26 @@ function panel(h){
 const refresh = () => { try { P.renderCal(); } catch (e) {} try { if (window.EBH) window.EBH.refresh(); } catch (e) {} };
 
 /* ---------- Mettre la note ---------- */
-const chips = (e) => SANS.includes(e.path && e.path[0]) ? '' : window.EB_CLIENT ? (e.nt ? '<p class="sh-sub">Note de la séance : ' + e.nt + '/5</p>' : '') : '<div class="sh-move"><div class="sub-label">Note de la séance</div>' + row(e) + '</div>';
+const chips = (e) => SANS.includes(e.path && e.path[0]) ? '' : window.EB_CLIENT ? (e.nt ? '<p class="sh-sub">Note de la séance : ' + e.nt + '/5</p>' : '') : '<div class="sh-move"><div class="sub-label">Note de la séance</div>' + row(e) + '</div>' + cr(e);
+const cr = (e) => '<div class="sh-move"><div class="sub-label">Compte rendu (sert au bilan du mois)</div><div class="field"><textarea class="hf-text pg-cr" data-pgcr="' + e.id + '" rows="4" aria-label="Compte rendu de la séance" placeholder="Touchez le micro du clavier et racontez. Ex. obstacle, travail sur les isolés, plus calme à l\'abord, encore à droite à la réception…">' + esc(e.note || "") + '</textarea></div></div>';
 const row = (e) => '<div class="pg-nt" data-pgn="' + e.id + '">' + [1, 2, 3, 4, 5].map(n => '<button type="button" data-n="' + n + '" class="' + (+e.nt === n ? 'on' : '') + '" aria-pressed="' + (+e.nt === n) + '"><b>' + n + '</b><small>' + LBL[n] + '</small></button>').join("") + '</div>';
 let bar = null, timer = null;
 function ask(e){
   if (window.EB_CLIENT || !e || e.kind !== "seance" || !e.done || SANS.includes(e.path[0])) return;
   if (!bar) { bar = document.createElement("div"); bar.className = "pg-ask"; document.body.appendChild(bar); }
-  bar.innerHTML = '<p><span>Comment était <b>' + esc(e.horse) + '</b> ? <small style="color:var(--muted)">' + esc(e.path[0]) + '</small></span><button type="button" data-pgx>Plus tard</button></p>' + row(e);
+  bar.innerHTML = '<p><span>Comment était <b>' + esc(e.horse) + '</b> ? <small style="color:var(--muted)">' + esc(e.path[0]) + '</small></span><button type="button" data-pgx>Plus tard</button></p>' + row(e) + '<button type="button" class="pg-dic" data-pgdic="' + e.id + '">' + (e.note ? 'Compléter le compte rendu' : 'Dicter le compte rendu') + '</button>';
   if ($("s-toast")) $("s-toast").classList.remove("show"); /* la barre dit déjà que la séance est faite */
-  bar.hidden = false; clearTimeout(timer); timer = setTimeout(hide, 12000);
+  bar.hidden = false; clearTimeout(timer); timer = setTimeout(hide, 15000);
 }
+/* ouvre la séance, curseur dans le compte rendu : le clavier s'ouvre, avec son micro */
+function dictate(id){ hide(); P.openDetail(id); const t = document.querySelector("#sheet [data-pgcr]"); if (t) { t.focus(); t.scrollIntoView({block:"center"}); } }
+document.addEventListener("input", (ev) => { const t = ev.target; if (!t.dataset || !t.dataset.pgcr || window.EB_CLIENT) return; const e = P.added.find(x => x.id === +t.dataset.pgcr); if (e) e.note = t.value.trim(); });
 function hide(){ clearTimeout(timer); if (bar) bar.hidden = true; }
 
 document.addEventListener("click", (ev) => {
   const t = ev.target; if (!t.closest) return;
   if (t.closest("[data-pgx]")) { hide(); return; }
+  const dc = t.closest("[data-pgdic]"); if (dc) { dictate(+dc.dataset.pgdic); return; }
   const n = t.closest(".pg-nt [data-n]");
   if (n) {
     if (window.EB_CLIENT) return;
@@ -8050,8 +8495,8 @@ document.addEventListener("click", (ev) => {
     const v = +n.dataset.n;
     if (+e.nt === v) delete e.nt; else { e.nt = v; e.done = true; if ($("d-done") && box.closest("#sheet")) $("d-done").checked = true; }
     box.outerHTML = row(e);
-    if (bar && !bar.hidden) hide();
-    refresh(); P.toast(e.nt ? e.horse + " : " + e.nt + "/5" : "Note retirée"); return;
+    if (bar && !bar.hidden) { if (e.note || !e.nt) hide(); else { clearTimeout(timer); timer = setTimeout(hide, 8000); } } /* on laisse le temps de dicter */
+    refresh(); if (!bar || bar.hidden || !e.nt) P.toast(e.nt ? e.horse + " : " + e.nt + "/5" : "Note retirée"); return;
   }
   const p = t.closest("[data-pgp]"); if (p) { per = +p.dataset.pgp; redraw(); return; }
   const y = t.closest("[data-pgt]"); if (y) { typ = y.dataset.pgt; redraw(); return; }
@@ -8322,7 +8767,8 @@ window.EBUR = {open, edit};
 </script>
 <script>
 /* ======== Bilan du mois en PDF pour le propriétaire ========
-   Reprend le rapport du mois (séances cochées, soins, santé, prochains soins) et ajoute les photos et la courbe.
+   Reprend le rapport du mois (soins, santé, prochains soins), avec le tableau des séances (jour, travail, ce qui a été fait) et quatre
+   parties rédigées par Claude à partir des comptes rendus, validées par Elo. Ajoute les photos et la courbe.
    Le mot et les photos choisis sont gardés par mois dans h.bilans : on peut refaire le PDF sans tout ressaisir. */
 (function(){
 const P = window.EBP, $ = (id) => document.getElementById(id), esc = P.esc;
@@ -8333,6 +8779,11 @@ css.textContent = `
 .bi-g .dk-th{border-radius:10px}.bi-g .dk-th::after{content:"";position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);box-sizing:border-box}
 .bi-g .dk-th.on{outline:3px solid var(--gold);outline-offset:-3px}.bi-g .dk-th.on::after{content:"✓";background:var(--gold);color:#1a1408;border-color:var(--gold);font-weight:700;font-size:13px;line-height:18px;text-align:center}
 .bi-g .so-add{display:flex!important;margin:0!important;letter-spacing:0!important;text-transform:none!important;color:var(--gold-light)!important;font-size:12px!important}
+.sheet .field textarea.bi-r{min-height:56px}.pg-cr{min-height:110px}
+.paper .bi-t td:nth-child(1){width:15%!important;text-transform:none}.paper .bi-t td:nth-child(2){width:19%}
+.paper .bi-b{border-left:4px solid #b8913f;background:#faf6ee;padding:10px 14px 6px;margin:0 0 10px}.paper .bi-b h4{margin:0 0 5px;font-size:1.08em;font-weight:700;text-align:left}
+.paper .bi-b p{margin:0 0 4px!important;padding-left:12px;position:relative}.paper .bi-b p::before{content:"•";position:absolute;left:0}
+.paper .bi-b.pos{border-color:#5f9a55;background:#f2f8f0}.paper .bi-b.neg{border-color:#c7563b;background:#fcf3f0}.paper .bi-b.ret{border-color:#d94bc4;background:#fdf2fb}
 .paper .bi-ph{display:flex;gap:10px;margin:0 0 10px!important}.paper .bi-ph img{display:block;height:auto;min-width:0;border-radius:4px}
 .paper .bi-cv img{display:block;width:100%;height:auto}`;
 document.head.appendChild(css);
@@ -8352,15 +8803,15 @@ function candidates(h, m){
 }
 const copy = (d) => { const o = {name:d.name || "photo.jpg", url:d.url}; ["file", "dbx", "mime"].forEach(k => { if (d[k]) o[k] = d[k]; }); return o; };
 
-function report(h){
-  let m = P.todayISO().slice(0, 7), ph = [];
+function report(h, m0){
+  let m = m0 || P.todayISO().slice(0, 7), ph = [];
   const sv = () => (h.bilans || {})[m] || {};
-  P.openSheet('<div class="sh-kind">' + esc(h.name) + '</div><h3 class="sh-title">Bilan du mois</h3><p class="sh-sub">Les séances cochées, les soins et la santé se remplissent tout seuls. Vous choisissez les photos.</p><div class="fields sheet-fields">' +
+  P.openSheet('<div class="sh-kind">' + esc(h.name) + '</div><h3 class="sh-title">Bilan du mois</h3><p class="sh-sub">Le bilan est rédigé à partir des comptes rendus de vos séances. Vous vérifiez tout avant de voir le PDF.</p><div class="fields sheet-fields">' +
     '<div class="field"><label for="rp-m">Mois</label><input type="month" id="rp-m" value="' + m + '"></div>' +
     '<div class="field"><label for="rp-t">Un mot pour le propriétaire (facultatif)</label><textarea id="rp-t" class="hf-text" placeholder="Ex. très bon mois, plus de souplesse à gauche…"></textarea></div>' +
     '<div class="field"><label>Photos <small style="text-transform:none;letter-spacing:0" id="rp-n"></small></label><div class="so-pj bi-g" id="rp-g"></div></div>' +
     '<label class="sh-done" id="rp-cw" style="margin:0"><input type="checkbox" id="rp-c"><span>Mettre la courbe de progression</span></label></div>' +
-    '<button class="btn" id="rp-ok">Voir le bilan</button><button class="btn ghost" data-close>Annuler</button>');
+    '<button class="btn" id="rp-ok">Préparer le bilan</button><button class="btn ghost" data-close>Annuler</button>');
   const draw = () => {
     $("rp-g").innerHTML = ph.map((c, i) => '<div class="dk-th' + (c.on ? ' on' : '') + '" data-bi="' + i + '" role="checkbox" aria-checked="' + c.on + '"><img src="' + c.x.url + '" alt=""></div>').join("") + '<label class="so-add"><input type="file" accept="image/*" multiple id="rp-f" hidden><span>+</span>Ajouter</label>';
     const n = ph.filter(c => c.on).length; $("rp-n").textContent = "(" + n + " choisie" + (n > 1 ? "s" : "") + ", " + MAX + " au plus)";
@@ -8371,19 +8822,89 @@ function report(h){
   $("rp-m").onchange = () => { m = $("rp-m").value || m; fill(); };
   fill();
   $("rp-ok").onclick = async () => {
-    const b = $("rp-ok"); b.disabled = true; b.textContent = "Préparation…";
-    const s = {mot:$("rp-t").value.trim(), courbe:$("rp-cw").hidden ? sv().courbe !== false : $("rp-c").checked, ph:ph.filter(c => c.on).map(c => c.x)};
-    if (s.mot || s.ph.length || (h.bilans || {})[m]) { h.bilans = h.bilans || {}; h.bilans[m] = s; }
-    const r = await build(h, m, s, !$("rp-cw").hidden && s.courbe);
+    const b = $("rp-ok"); b.disabled = true; b.textContent = "Je prépare le bilan…";
+    const old = sv(), s = Object.assign({}, old, {mot:$("rp-t").value.trim(), courbe:$("rp-cw").hidden ? old.courbe !== false : $("rp-c").checked, ph:ph.filter(c => c.on).map(c => c.x)}), curve = !$("rp-cw").hidden && s.courbe;
+    h.bilans = h.bilans || {}; h.bilans[m] = s;
+    if (s.txt || !hasText(h, m)) { check(h, m, s, curve); return; }
+    await write(h, m, s, curve);
+  };
+}
+const notes = (h, m) => window.EBPG ? window.EBPG.list(h).filter(e => e.date.slice(0, 7) === m) : [];
+
+/* ---------- Rédaction à partir des comptes rendus des séances (Claude, même clé que la dictée) ---------- */
+const BL = [["pos", "Positif"], ["neg", "Négatif"], ["ame", "Points d'amélioration"], ["ret", "À retenir"]];
+const seances = (h, m) => P.added.filter(e => e.kind === "seance" && e.horse === h.name && e.done && e.date.slice(0, 7) === m).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+const said = (e) => [e.note, e.bien && "Ce qui allait : " + e.bien, e.mal && "Ce qui n'allait pas : " + e.mal].filter(Boolean).join("\n");
+const hasText = (h, m) => seances(h, m).some(said);
+const first = (e) => e.path.slice(1).join(", "); /* sans compte rendu : la précision choisie au planning */
+const S = (description) => ({type:"string", description}), LI = (description) => ({type:"array", items:{type:"string"}, description});
+const SCHEMA = {type:"object", additionalProperties:false, required:["seances", "positif", "negatif", "amelioration", "a_retenir"], properties:{
+  seances:{type:"array", items:{type:"object", additionalProperties:false, required:["n", "travail_fait"], properties:{n:{type:"integer", description:"Numéro de la séance"}, travail_fait:S("Ce qui a été travaillé, 12 mots au plus, sans jugement ni ressenti. Ex. « Travail sur les isolés, abords au petit galop »")}}},
+  positif:LI("Ce qui va bien ou a progressé"), negatif:LI("Ce qui n'a pas marché ou reste difficile"),
+  amelioration:LI("Ce qu'il faut continuer à travailler, d'après les difficultés dites"), a_retenir:LI("L'essentiel du mois pour le propriétaire")}};
+const SYS = "Tu rédiges le bilan mensuel d'un cheval pour son propriétaire, à partir des comptes rendus de séances dictés par la cavalière professionnelle. La dictée peut contenir des fautes de reconnaissance vocale.\n" +
+  "Règles :\n- Utilise uniquement ce qui est dit dans les séances. N'invente ni progrès, ni exercice, ni conseil, ni cause.\n" +
+  "- « travail_fait » : une entrée par séance fournie, avec son numéro. Si rien n'est dit sur le travail, reprends la précision fournie, sinon une chaîne vide. N'y répète pas le type de travail.\n" +
+  "- Chaque liste : 1 à 4 points, une phrase courte et concrète par point. Regroupe ce qui revient dans plusieurs séances et dis-le (ex. « Plus calme à l'abord sur les trois dernières séances d'obstacle »). Liste vide si rien n'est dit.\n" +
+  "- Ne répète pas la même idée dans deux listes. Si une difficulté s'est arrangée au fil du mois, dis-le.\n" +
+  "- Français simple et professionnel, compréhensible par un propriétaire qui ne monte pas. Honnête mais jamais brutal. Aucun diagnostic vétérinaire.";
+async function ask(h, m){
+  const L = seances(h, m), txt = L.map((e, i) => "Séance " + (i + 1) + " · " + e.date + " · " + e.path[0] + (first(e) ? " (" + first(e) + ")" : "") + (e.nt ? " · note " + e.nt + "/5" : "") + "\n" + (said(e) || "Pas de compte rendu.")).join("\n\n");
+  const res = await window.EBIA.client().messages.create({model:window.EBIA.MODEL, max_tokens:16000, output_config:{effort:"medium", format:{type:"json_schema", schema:SCHEMA}},
+    system:SYS, messages:[{role:"user", content:"Cheval : " + h.name + (h.sexe ? " (" + h.sexe.toLowerCase() + ")" : "") + "\n\n" + txt}]}, {timeout:90000});
+  if (res.stop_reason !== "end_turn") throw new Error("stop");
+  const j = JSON.parse(res.content.filter(b => b.type === "text").map(b => b.text).join("")), rows = {}, li = (a) => (a || []).map(x => String(x).trim()).filter(Boolean).join("\n");
+  L.forEach((e, i) => { const r = (j.seances || []).find(x => x.n === i + 1); rows[e.id] = (r && r.travail_fait || first(e)).trim(); });
+  return {rows, pos:li(j.positif), neg:li(j.negatif), ame:li(j.amelioration), ret:li(j.a_retenir), cost:window.EBIA.costOf(res.usage)};
+}
+async function write(h, m, s, curve){
+  const body = $("sheet-body"), mine = body.firstElementChild; let r = null, err = "";
+  if (!window.EBIA || !window.EBIA.hasKey()) err = "Pour que le bilan se rédige tout seul, activez la lecture automatique sur cet appareil : pastille EB, Réglages. En attendant, vous pouvez l'écrire ici.";
+  else try { r = await ask(h, m); } catch (e) { console.warn(e); const st = e && e.status;
+    err = (st === 401 ? "La clé de lecture n'est plus valable : vérifiez-la dans Réglages." : st === 402 || /credit|billing/i.test(e && e.message || "") ? "Plus de crédit sur le compte de lecture : rechargez-le sur platform.claude.com." : st === 429 ? "Trop de demandes d'un coup : réessayez dans une minute." : st || /stop|JSON/.test(e && e.message || "") ? "Le bilan n'a pas pu être rédigé. Réessayez." : "Pas de réseau ou service indisponible.") + " Vous pouvez aussi l'écrire ici."; }
+  if ($("sheet").hidden || body.firstElementChild !== mine) return; /* fenêtre fermée entre-temps */
+  check(h, m, s, curve, r, err);
+}
+
+/* ---------- Vérifier et valider : rien ne part dans le PDF sans son accord ---------- */
+const dj = (d) => P.parseISO(d).toLocaleDateString("fr-FR", {weekday:"short", day:"2-digit", month:"2-digit"});
+function check(h, m, s, curve, draft, err){
+  const L = seances(h, m), t = draft || s.txt || {rows:{}}, rows = t.rows || {}, neuf = !draft && s.txt ? L.filter(e => !(e.id in rows)).length : 0, can = hasText(h, m);
+  P.openSheet('<div class="sh-kind">' + esc(h.name) + ' · bilan du mois</div><h3 class="sh-title">Vérifiez avant de valider</h3>' +
+    (err ? '<p class="sh-warn">' + esc(err) + '</p>' : draft ? '<p class="sh-sub">Rédigé à partir de vos comptes rendus. Corrigez ce que vous voulez.</p>' : !can ? '<p class="sh-sub">Aucun compte rendu de séance ce mois-ci : dictez-les dans les séances, ou écrivez le bilan ici.</p>' : '') +
+    (neuf ? '<p class="sh-warn">' + neuf + ' séance' + (neuf > 1 ? 's' : '') + ' ajoutée' + (neuf > 1 ? 's' : '') + ' depuis votre validation. Touchez « Rédiger à nouveau » pour en tenir compte.</p>' : '') +
+    '<div class="fields sheet-fields">' + BL.map(([k, l]) => '<div class="field"><label for="bi-' + k + '">' + l + ' <small style="text-transform:none;letter-spacing:0">(un point par ligne)</small></label><textarea id="bi-' + k + '" class="hf-text" rows="4">' + esc(t[k] || "") + '</textarea></div>').join("") + '</div>' +
+    '<div class="sub-label">Ce qui a été fait à chaque séance</div>' + (L.length ? '<div class="fields sheet-fields">' + L.map(e => '<div class="field"><label for="bi-r' + e.id + '">' + esc(dj(e.date) + " · " + e.path[0]) + '</label><textarea id="bi-r' + e.id + '" data-bir="' + e.id + '" class="hf-text bi-r" rows="2">' + esc(e.id in rows ? rows[e.id] : first(e)) + '</textarea></div>').join("") + '</div>' : '<p class="sh-sub">Aucune séance cochée ce mois-ci.</p>') +
+    '<button class="btn" id="bi-ok">Valider et voir le bilan</button>' + (can ? '<button class="btn ghost" id="bi-re">Rédiger à nouveau</button>' : '') + '<button class="btn ghost" id="bi-back">Retour</button>' +
+    '<p class="vo-info">' + (draft && draft.cost != null ? 'Coût de ce bilan : ' + window.EBIA.centimes(draft.cost) + '. ' : '') + 'Le nom du cheval et vos comptes rendus sont envoyés à Claude (Anthropic) pour la rédaction. Ni les photos, ni votre compta.</p>');
+  /* chaque case prend la hauteur de son texte : tout se relit sans faire défiler */
+  document.querySelectorAll('#sheet-body textarea').forEach(a => { const g = () => { a.style.height = "auto"; a.style.height = a.scrollHeight + 4 + "px"; }; a.addEventListener("input", g); g(); });
+  $("sheet-body").scrollTop = 0;
+  $("bi-back").onclick = () => report(h, m);
+  if ($("bi-re")) $("bi-re").onclick = async () => { const b = $("bi-re"); if (!b.dataset.ok && (s.txt || !err)) { b.dataset.ok = "1"; b.textContent = "Toucher encore : vos corrections seront remplacées"; return; } b.disabled = true; b.textContent = "Je rédige…"; await write(h, m, s, curve); };
+  $("bi-ok").onclick = async () => {
+    const x = {rows:{}}; BL.forEach(([k]) => { x[k] = $("bi-" + k).value.trim(); });
+    document.querySelectorAll("#sheet [data-bir]").forEach(a => { x.rows[a.dataset.bir] = a.value.trim(); });
+    s.txt = x; h.bilans = h.bilans || {}; h.bilans[m] = s; $("bi-ok").disabled = true;
+    const r = await build(h, m, s, curve);
     P.closeSheet();
     window.EBV.showDoc(r.html, "Bilan-" + h.name.replace(/\s+/g, "-") + "-" + m, "Bilan du mois · " + h.name);
     if (r.bad) P.toast(r.bad + " photo" + (r.bad > 1 ? "s" : "") + " illisible" + (r.bad > 1 ? "s" : "") + " sur cet appareil, non mise" + (r.bad > 1 ? "s" : "") + " dans le bilan", 4000);
   };
 }
-const notes = (h, m) => window.EBPG ? window.EBPG.list(h).filter(e => e.date.slice(0, 7) === m) : [];
+/* tableau des séances + les quatre parties */
+function textHTML(h, m, t){
+  const L = seances(h, m);
+  return (L.length ? '<p class="pp-u">Séances du mois</p><table class="pp-tab bi-t"><thead><tr><th>Jour</th><th>Séance</th><th>Ce qui a été fait</th></tr></thead><tbody>' + L.map(e => '<tr><td>' + esc(dj(e.date)) + '</td><td><b>' + esc(e.path[0]) + '</b></td><td>' + esc(t.rows[e.id] != null ? t.rows[e.id] : first(e)) + '</td></tr>').join("") + '</tbody></table>' : '') +
+    BL.filter(([k]) => t[k]).map(([k, l]) => { const p = t[k].split("\n").map(x => x.replace(/^[-•–]\s*/, "").trim()).filter(Boolean); return '<div class="bi-b ' + k + '"><h4>' + l + '</h4>' + p.map(x => '<p>' + esc(x) + '</p>').join("") + '</div>'; }).join("");
+}
 
 async function build(h, m, s, courbe){
   let html = window.EBS.reportHTML(h, m, s.mot || ""), add = "", bad = 0;
+  /* le tableau des séances du rapport est remplacé par le nôtre, suivi des quatre parties */
+  const a0 = html.indexOf('<p class="pp-u">Séances du mois</p>'), mine = textHTML(h, m, s.txt || {rows:{}});
+  if (a0 >= 0) { const z0 = html.indexOf("</table>", a0) + 8; html = html.slice(0, a0) + mine + html.slice(z0); }
+  else add = mine; /* mois sans séance : ce qu'elle a écrit est gardé */
   if (courbe) {
     const G = window.EBPG, all = G.list(h).filter(e => e.date.slice(0, 7) <= m), pts = G.points(all, m + "-01"), mm = notes(h, m);
     if (pts.length > 1) {
@@ -8592,6 +9113,7 @@ async function snapshot(){
     compta:{styles:c.STY, sheets:await pack(c.SHEETS.map(s => ({name:s.name, cols:s.cols, rowsH:s.rowsH, merges:s.merges, filter:s.filter, freeze:s.freeze, cells:s.cells, att:s.att})))},
     contrats:await pack(window.EB_CONTRATS || {elo:{}, drafts:[]}),
     stagiaires:await pack(window.EB_STAG || []),
+    argent:await pack(window.EB_ARGENT || {}),
     settings:{issuer:issuer(), docRubs:window.EB_DOCRUBS || [], excel:SET.excel, excelRev:SET.excelRev, excelPieces:SET.excelPieces, icsLink:SET.icsLink, shareLinks:SET.shareLinks}};
 }
 const fill = (arr, items) => { arr.length = 0; (items || []).forEach(x => arr.push(x)); };
@@ -8609,6 +9131,7 @@ async function apply(d){
   p.bumpId(Math.max(0, ...p.added.map(e => +e.id || 0).filter(n => n < 1e12)) + 1);
   window.EB_CONTRATS = (d.contrats ? await unpack(d.contrats) : null) || {elo:{}, drafts:[]};
   { const st = (d.stagiaires ? await unpack(d.stagiaires) : null) || []; window.EB_STAG = window.EB_STAG || []; window.EB_STAG.length = 0; st.forEach(x => window.EB_STAG.push(x)); }
+  window.EB_ARGENT = (d.argent ? await unpack(d.argent) : null) || {};
   p.HORSES.forEach(h => p.syncHorse(h));
   rerender();
 }
@@ -9022,7 +9545,7 @@ function schema(){
     fait:{type:"boolean", description:"true si c'est déjà fait, false si c'est prévu"},
     qui_monte:s("Prénom du cavalier si ce n'est pas la personne qui parle, sinon chaîne vide"),
     ca_allait:s("Séance : ce qui allait bien"), ca_n_allait_pas:s("Séance : ce qui n'allait pas"),
-    note:s("Autres remarques, compte rendu du praticien, ou texte de la note"),
+    note:s("Séance : ce qui a été travaillé, exercices et déroulé. Sinon : autres remarques, compte rendu du praticien, ou texte de la note"),
     personne:s("Praticien (soin), élève (cours), client (essai, recette) ou fournisseur (dépense)"),
     telephone:s("Téléphone s'il est dicté"), lieu:s("Lieu s'il est dicté"),
     montant:s("Montant en euros, chiffres avec un point décimal, ou chaîne vide"),
