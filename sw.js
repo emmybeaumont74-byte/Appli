@@ -1,5 +1,5 @@
 /* Hors réseau : le programme est gardé sur l'appareil. Les données ne passent jamais par ici. */
-const V = "ebv-b507a7b27a", SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const V = "ebv-8904c11ff7", SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 /* lecteur de PDF : gros et stable, gardé d'une version de l'appli à l'autre */
 const PV = "ebv-pdfjs-4.10.38", PDF = ["pdfjs/pdf-4.10.38.js", "pdfjs/worker-4.10.38.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => caches.open(PV)).then(c => c.match(PDF[1]).then(r => r || c.addAll(PDF)).catch(() => {})).then(() => self.skipWaiting())); });
