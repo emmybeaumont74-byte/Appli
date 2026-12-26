@@ -1,7 +1,9 @@
 /* Hors réseau : le programme est gardé sur l'appareil. Les données ne passent jamais par ici. */
-const V = "ebv-a16ab9016a", SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+const V = "ebv-bdade58fdc", SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+/* lecteur de PDF : gros et stable, gardé d'une version de l'appli à l'autre */
+const PV = "ebv-pdfjs-4.10.38", PDF = ["pdfjs/pdf-4.10.38.js", "pdfjs/worker-4.10.38.js"];
+self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => caches.open(PV)).then(c => c.match(PDF[1]).then(r => r || c.addAll(PDF)).catch(() => {})).then(() => self.skipWaiting())); });
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== PV).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
